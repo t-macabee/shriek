@@ -23,17 +23,18 @@ QIcon create()
         painter.setRenderHint(QPainter::Antialiasing, true);
         painter.scale(size / 128.0, size / 128.0);
 
-        painter.setPen(QPen(QColor(QStringLiteral("#404040")), 3.0));
-        painter.setBrush(QColor(QStringLiteral("#252525")));
-        painter.drawRoundedRect(QRectF(3.0, 3.0, 122.0, 122.0), 26.0, 26.0);
+        painter.setPen(QPen(QColor(QStringLiteral("#282d38")), 3.0));
+        painter.setBrush(QColor(QStringLiteral("#0f1116")));
+        painter.drawRoundedRect(QRectF(3.0, 3.0, 122.0, 122.0), 28.0, 28.0);
 
         painter.setPen(Qt::NoPen);
-        painter.setBrush(QColor(QStringLiteral("#e6e6e6")));
         for (int i = 0; i < static_cast<int>(barHeights.size()); ++i) {
             const qreal x = 18.0 + i * 20.0;
             const qreal height = barHeights.at(i);
             const qreal y = 64.0 - height / 2.0;
-            painter.drawRoundedRect(QRectF(x, y, 12.0, height), 5.0, 5.0);
+            painter.setBrush(QColor(i == 2 ? QStringLiteral("#e06c4e")
+                                           : QStringLiteral("#e6eaf2")));
+            painter.drawRoundedRect(QRectF(x, y, 12.0, height), 6.0, 6.0);
         }
         painter.end();
 

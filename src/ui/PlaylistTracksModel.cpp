@@ -33,21 +33,23 @@ QVariant PlaylistTracksModel::data(const QModelIndex &index, int role) const
     case Qt::DisplayRole: {
         const QString artist = !track.albumArtist.isEmpty() ? track.albumArtist : track.artist;
         const QString title = !track.title.isEmpty() ? track.title : track.fileName;
-        const QString label = artist.isEmpty() ? title : (artist + QStringLiteral(" - ") + title);
-        return QStringLiteral("%1. %2  (%3)")
-            .arg(index.row() + 1)
+        const QString label = artist.isEmpty() ? title : (artist + QStringLiteral("  \u2014  ") + title);
+        return QStringLiteral("%1   %2   \u00b7   %3")
+            .arg(index.row() + 1, 2, 10, QLatin1Char('0'))
             .arg(label, formatDuration(track.durationSec));
     }
     case Qt::FontRole: {
         QFont font;
-        font.setBold(track.id == m_playingTrackId);
+        font.setFamilies({QStringLiteral("Inter"), QStringLiteral("Noto Sans"), QStringLiteral("Sans Serif")});
+        font.setPointSizeF(9.5);
+        font.setWeight(track.id == m_playingTrackId ? QFont::DemiBold : QFont::Normal);
         return font;
     }
     case Qt::ForegroundRole:
-        return QColor(track.id == m_playingTrackId ? QStringLiteral("#f2f2f2")
-                                                   : QStringLiteral("#e2e2e2"));
+        return QColor(track.id == m_playingTrackId ? QStringLiteral("#e06c4e")
+                                                   : QStringLiteral("#dce0e8"));
     case Qt::SizeHintRole:
-        return QSize(0, 30);
+        return QSize(0, 36);
     default:
         return QVariant();
     }

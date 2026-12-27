@@ -7,6 +7,7 @@
 #include <QFile>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QFrame>
 #include <QHBoxLayout>
 #include <QIcon>
 #include <QInputDialog>
@@ -87,9 +88,16 @@ QString formatTrackLabel(const QString &filePath)
     return QFileInfo(filePath).fileName();
 }
 
-QString formatSizeMb(qint64 bytes)
+QString formatStats(const LibraryStats &stats)
 {
-    return QString::number(static_cast<double>(bytes) / (1024.0 * 1024.0), 'f', 1);
+    const double mb = static_cast<double>(stats.totalSizeBytes) / (1024.0 * 1024.0);
+    const QString sizeText = mb >= 1024.0
+        ? QStringLiteral("%1 GB").arg(QString::number(mb / 1024.0, 'f', 2))
+        : QStringLiteral("%1 MB").arg(QString::number(mb, 'f', 1));
+    return QStringLiteral("%1 %2  \u00b7  %3  \u00b7  %4")
+        .arg(stats.trackCount)
+        .arg(stats.trackCount == 1 ? QStringLiteral("track") : QStringLiteral("tracks"))
+        .arg(formatDuration(stats.totalDurationSec), sizeText);
 }
 
 bool trackMatchesSearch(const Track &track, const QString &scope, const QString &query)
@@ -158,28 +166,41 @@ MainWindow::MainWindow(QWidget *parent)
     auto *topBar = new QWidget(central);
     topBar->setObjectName(QStringLiteral("topBar"));
     topBar->setAttribute(Qt::WA_StyledBackground, true);
-    topBar->setFixedHeight(36);
+    topBar->setFixedHeight(46);
 
     auto *topLayout = new QHBoxLayout(topBar);
-    topLayout->setContentsMargins(4, 0, 0, 0);
-    topLayout->setSpacing(0);
+    topLayout->setContentsMargins(10, 0, 0, 0);
+    topLayout->setSpacing(8);
 
     auto *menuButton = new QToolButton(topBar);
     menuButton->setObjectName(QStringLiteral("topMenuButton"));
     menuButton->setText(QStringLiteral("\u2630"));
+    menuButton->setFixedSize(32, 32);
     menuButton->setPopupMode(QToolButton::InstantPopup);
     menuButton->setMenu(m_mainMenu);
     menuButton->setToolTip(tr("Menu"));
     menuButton->setAccessibleName(tr("Menu"));
     topLayout->addWidget(menuButton, 0, Qt::AlignVCenter);
 
-    m_searchScopeButton = new QToolButton(topBar);
+    auto *brandLabel = new QLabel(QStringLiteral("SHRIEK"), topBar);
+    brandLabel->setObjectName(QStringLiteral("brandLabel"));
+    topLayout->addWidget(brandLabel, 0, Qt::AlignVCenter);
+    topLayout->addSpacing(8);
+
+    auto *searchContainer = new QFrame(topBar);
+    searchContainer->setObjectName(QStringLiteral("searchContainer"));
+    searchContainer->setFixedHeight(30);
+    auto *searchLayout = new QHBoxLayout(searchContainer);
+    searchLayout->setContentsMargins(4, 0, 6, 0);
+    searchLayout->setSpacing(4);
+
+    m_searchScopeButton = new QToolButton(searchContainer);
     m_searchScopeButton->setObjectName(QStringLiteral("searchScopeButton"));
     m_searchScopeButton->setPopupMode(QToolButton::InstantPopup);
     m_searchScopeButton->setIcon(makeSearchIcon(13));
     m_searchScopeButton->setIconSize(QSize(13, 13));
     m_searchScopeButton->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-    m_searchScopeButton->setFixedHeight(26);
+    m_searchScopeButton->setFixedHeight(22);
     m_searchScopeButton->setToolTip(tr("Search scope"));
     auto *scopeMenu = new QMenu(m_searchScopeButton);
     m_searchScopeButton->setMenu(scopeMenu);
@@ -204,15 +225,19 @@ MainWindow::MainWindow(QWidget *parent)
         });
     }
     m_searchScopeButton->setText(QStringLiteral("%1 \u25BE").arg(m_searchScope));
-    topLayout->addWidget(m_searchScopeButton, 0, Qt::AlignVCenter);
-    topLayout->addSpacing(4);
+    searchLayout->addWidget(m_searchScopeButton, 0, Qt::AlignVCenter);
 
-    m_searchInput = new QLineEdit(topBar);
+    auto *searchDivider = new QFrame(searchContainer);
+    searchDivider->setObjectName(QStringLiteral("searchDivider"));
+    searchDivider->setFixedSize(1, 14);
+    searchLayout->addWidget(searchDivider, 0, Qt::AlignVCenter);
+
+    m_searchInput = new QLineEdit(searchContainer);
     m_searchInput->setObjectName(QStringLiteral("searchInput"));
-    m_searchInput->setPlaceholderText(tr("Search"));
+    m_searchInput->setPlaceholderText(tr("Search library..."));
     m_searchInput->setClearButtonEnabled(true);
-    m_searchInput->setFixedWidth(220);
-    m_searchInput->setFixedHeight(24);
+    m_searchInput->setFixedWidth(210);
+    m_searchInput->setFixedHeight(22);
     connect(m_searchInput, &QLineEdit::textChanged, this, [this](const QString &text) {
         if (text.isEmpty()) {
             m_searchTimer->stop();
@@ -223,10 +248,11 @@ MainWindow::MainWindow(QWidget *parent)
             m_searchTimer->start();
         }
     });
-    topLayout->addWidget(m_searchInput, 0, Qt::AlignVCenter);
+    searchLayout->addWidget(m_searchInput, 0, Qt::AlignVCenter);
+    topLayout->addWidget(searchContainer, 0, Qt::AlignVCenter);
     topLayout->addStretch();
 
-    m_statsLabel = new QLabel(tr("0 tracks, 0:00 total time, 0.0 MB"), topBar);
+    m_statsLabel = new QLabel(formatStats({}), topBar);
     m_statsLabel->setObjectName(QStringLiteral("statsLabel"));
     topLayout->addWidget(m_statsLabel, 0, Qt::AlignVCenter);
     layout->addWidget(topBar);
@@ -289,7 +315,7 @@ MainWindow::MainWindow(QWidget *parent)
 
     m_splitter->addWidget(m_sidebarView);
     m_splitter->addWidget(m_viewStack);
-    m_splitter->setSizes({210, 770});
+    m_splitter->setSizes({230, 750});
     m_splitter->setStretchFactor(0, 0);
     m_splitter->setStretchFactor(1, 1);
     layout->addWidget(m_splitter, 1);
@@ -776,11 +802,7 @@ void MainWindow::applyCurrentView()
         }
         m_viewStack->setCurrentWidget(m_tracksView);
         m_trackModel->setTracks(filtered);
-        const LibraryStats stats = m_trackModel->stats();
-        m_statsLabel->setText(tr("%1 tracks, %2 total time, %3 MB")
-            .arg(stats.trackCount)
-            .arg(formatDuration(stats.totalDurationSec))
-            .arg(formatSizeMb(stats.totalSizeBytes)));
+        m_statsLabel->setText(formatStats(m_trackModel->stats()));
         return;
     }
 
@@ -791,11 +813,7 @@ void MainWindow::applyCurrentView()
         m_playlistModel->setTracks(items);
         m_playlistModel->setPlayingTrackId(m_trackDelegate->playingTrackId());
         m_viewStack->setCurrentWidget(m_playlistView);
-        const LibraryStats stats = m_playlistModel->stats();
-        m_statsLabel->setText(tr("%1 tracks, %2 total time, %3 MB")
-            .arg(stats.trackCount)
-            .arg(formatDuration(stats.totalDurationSec))
-            .arg(formatSizeMb(stats.totalSizeBytes)));
+        m_statsLabel->setText(formatStats(m_playlistModel->stats()));
         return;
     }
 
@@ -847,11 +865,7 @@ void MainWindow::applyCurrentView()
 
     m_viewStack->setCurrentWidget(m_tracksView);
     m_trackModel->setTracks(filtered);
-    const LibraryStats stats = m_trackModel->stats();
-    m_statsLabel->setText(tr("%1 tracks, %2 total time, %3 MB")
-        .arg(stats.trackCount)
-        .arg(formatDuration(stats.totalDurationSec))
-        .arg(formatSizeMb(stats.totalSizeBytes)));
+    m_statsLabel->setText(formatStats(m_trackModel->stats()));
 }
 
 void MainWindow::reloadPlaylists(std::optional<qint64> selectPlaylistId)
@@ -1023,11 +1037,7 @@ void MainWindow::removeSelectedPlaylistTrack(int row)
     if (!m_db.replacePlaylistItems(playlistId, m_playlistModel->trackIds()))
         statusBar()->showMessage(m_db.lastError());
 
-    const LibraryStats stats = m_playlistModel->stats();
-    m_statsLabel->setText(tr("%1 tracks, %2 total time, %3 MB")
-        .arg(stats.trackCount)
-        .arg(formatDuration(stats.totalDurationSec))
-        .arg(formatSizeMb(stats.totalSizeBytes)));
+    m_statsLabel->setText(formatStats(m_playlistModel->stats()));
 }
 
 void MainWindow::refreshNowPlayingIfActive()

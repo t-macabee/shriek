@@ -82,10 +82,17 @@ QVariant LibraryTreeModel::data(const QModelIndex &index, int role) const
     if (role == Qt::DisplayRole)
         return node->label;
 
-    if (role == Qt::FontRole && node->parent == m_root.get()) {
+    if (role == Qt::FontRole) {
         QFont font;
-        if (font.pointSizeF() > 0.0)
-            font.setPointSizeF(font.pointSizeF() * 0.9);
+        font.setFamilies({QStringLiteral("Inter"), QStringLiteral("Noto Sans"), QStringLiteral("Sans Serif")});
+        if (node->parent == m_root.get()) {
+            font.setPointSizeF(7.75);
+            font.setWeight(QFont::Bold);
+            font.setLetterSpacing(QFont::AbsoluteSpacing, 1.4);
+        } else {
+            font.setPointSizeF(9.25);
+            font.setWeight(QFont::Normal);
+        }
         return font;
     }
 

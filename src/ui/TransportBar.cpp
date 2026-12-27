@@ -41,25 +41,25 @@ QIcon makeTransportIcon(IconKind kind, int logicalSize, bool active = true)
     painter.setRenderHint(QPainter::Antialiasing, true);
 
     const qreal s = logicalSize;
-    QColor color(QStringLiteral("#e0e0e0"));
-    if (kind == IconKind::Shuffle || kind == IconKind::Repeat)
-        color = active ? QColor(QStringLiteral("#ffffff")) : QColor(QStringLiteral("#7f7f7f"));
-    else if (kind == IconKind::Equalizer)
-        color = active ? QColor(QStringLiteral("#e0e0e0")) : QColor(QStringLiteral("#9a9a9a"));
+    QColor color(QStringLiteral("#c8ceda"));
+    if (kind == IconKind::Play || kind == IconKind::Pause)
+        color = QColor(QStringLiteral("#0d0f12"));
+    else if (kind == IconKind::Shuffle || kind == IconKind::Repeat || kind == IconKind::Equalizer)
+        color = active ? QColor(QStringLiteral("#e06c4e")) : QColor(QStringLiteral("#6a7283"));
     painter.setBrush(color);
     painter.setPen(Qt::NoPen);
 
     if (kind == IconKind::Play) {
         QPolygonF triangle;
-        triangle << QPointF(s * 0.28, s * 0.16)
+        triangle << QPointF(s * 0.34, s * 0.18)
                  << QPointF(s * 0.84, s * 0.50)
-                 << QPointF(s * 0.28, s * 0.84);
+                 << QPointF(s * 0.34, s * 0.82);
         painter.drawPolygon(triangle);
     } else if (kind == IconKind::Pause) {
-        painter.drawRect(QRectF(s * 0.24, s * 0.16, s * 0.20, s * 0.68));
-        painter.drawRect(QRectF(s * 0.56, s * 0.16, s * 0.20, s * 0.68));
+        painter.drawRoundedRect(QRectF(s * 0.25, s * 0.18, s * 0.18, s * 0.64), s * 0.05, s * 0.05);
+        painter.drawRoundedRect(QRectF(s * 0.57, s * 0.18, s * 0.18, s * 0.64), s * 0.05, s * 0.05);
     } else if (kind == IconKind::Stop) {
-        painter.drawRect(QRectF(s * 0.22, s * 0.22, s * 0.56, s * 0.56));
+        painter.drawRoundedRect(QRectF(s * 0.24, s * 0.24, s * 0.52, s * 0.52), s * 0.08, s * 0.08);
     } else if (kind == IconKind::Prev) {
         painter.drawRect(QRectF(s * 0.20, s * 0.22, s * 0.12, s * 0.56));
         QPolygonF triangle;
@@ -206,10 +206,11 @@ TransportBar::TransportBar(AudioPlayer *player, QWidget *parent)
     m_prevButton->setAccessibleName(tr("Previous"));
 
     m_playPauseButton = new QPushButton(this);
+    m_playPauseButton->setObjectName(QStringLiteral("playPauseButton"));
     m_playPauseButton->setCheckable(false);
-    m_playPauseButton->setFixedSize(36, 36);
-    m_playPauseButton->setIconSize(QSize(22, 22));
-    m_playPauseButton->setIcon(makeTransportIcon(IconKind::Play, 22));
+    m_playPauseButton->setFixedSize(40, 40);
+    m_playPauseButton->setIconSize(QSize(20, 20));
+    m_playPauseButton->setIcon(makeTransportIcon(IconKind::Play, 20));
 
     m_nextButton = new QPushButton(this);
     m_nextButton->setFixedSize(30, 30);
@@ -226,8 +227,9 @@ TransportBar::TransportBar(AudioPlayer *player, QWidget *parent)
     m_stopButton->setAccessibleName(tr("Stop"));
 
     m_timeLabel = new QLabel(this);
+    m_timeLabel->setObjectName(QStringLiteral("timeLabel"));
     m_timeLabel->setText(QStringLiteral("0:00 / 0:00"));
-    m_timeLabel->setMinimumWidth(96);
+    m_timeLabel->setMinimumWidth(104);
 
     m_muteButton = new QPushButton(this);
     m_muteButton->setCheckable(true);
@@ -244,8 +246,8 @@ TransportBar::TransportBar(AudioPlayer *player, QWidget *parent)
     m_volumeSlider->setFixedHeight(20);
 
     auto *bottomRow = new QHBoxLayout;
-    bottomRow->setContentsMargins(14, 2, 14, 2);
-    bottomRow->setSpacing(6);
+    bottomRow->setContentsMargins(18, 4, 18, 8);
+    bottomRow->setSpacing(8);
     bottomRow->addWidget(m_eqButton);
     bottomRow->addWidget(m_shuffleButton);
     bottomRow->addWidget(m_repeatButton);
@@ -260,12 +262,12 @@ TransportBar::TransportBar(AudioPlayer *player, QWidget *parent)
     bottomRow->addWidget(m_volumeSlider);
 
     auto *seekRow = new QHBoxLayout;
-    seekRow->setContentsMargins(8, 0, 8, 0);
+    seekRow->setContentsMargins(10, 0, 10, 0);
     seekRow->setSpacing(0);
     seekRow->addWidget(m_seekSlider);
 
     auto *layout = new QVBoxLayout(this);
-    layout->setContentsMargins(0, 2, 0, 6);
+    layout->setContentsMargins(0, 4, 0, 6);
     layout->setSpacing(4);
     layout->addLayout(seekRow);
     layout->addLayout(bottomRow);
@@ -403,7 +405,7 @@ void TransportBar::updatePlayPauseButton(AudioPlayer::PlaybackState state)
 {
     const bool playing = state == AudioPlayer::PlaybackState::Playing;
     m_playPauseButton->setIcon(makeTransportIcon(
-        playing ? IconKind::Pause : IconKind::Play, 22));
+        playing ? IconKind::Pause : IconKind::Play, 20));
     m_playPauseButton->setText(QString());
     m_playPauseButton->setToolTip(playing ? tr("Pause") : tr("Play"));
     m_playPauseButton->setAccessibleName(playing ? tr("Pause") : tr("Play"));
