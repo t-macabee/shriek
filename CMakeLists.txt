@@ -16,6 +16,8 @@ qt_standard_project_setup()
 
 qt_add_executable(shriek
     src/main.cpp
+    src/app/AppIcon.h
+    src/app/AppIcon.cpp
     src/app/MainWindow.h
     src/app/MainWindow.cpp
     src/app/Settings.h
@@ -45,6 +47,8 @@ qt_add_executable(shriek
     src/ui/PlaylistTracksModel.cpp
     src/ui/TransportBar.h
     src/ui/TransportBar.cpp
+    src/ui/FoldersDialog.h
+    src/ui/FoldersDialog.cpp
 )
 
 target_include_directories(shriek PRIVATE src)
@@ -59,6 +63,14 @@ target_link_libraries(shriek
         PkgConfig::SQLITE3
 )
 
+include(GNUInstallDirs)
+
 install(TARGETS shriek
     RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+)
+install(FILES resources/shriek.desktop
+    DESTINATION ${CMAKE_INSTALL_DATADIR}/applications
+)
+install(FILES resources/shriek.svg
+    DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps
 )

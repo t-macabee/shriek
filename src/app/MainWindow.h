@@ -50,6 +50,7 @@ private:
     void refreshNowPlayingIfActive();
     void setOpenEnabled(bool enabled);
     void addLibraryFolder();
+    void manageLibraryFolders();
     void startScan();
     void reloadLibraryView();
     void reloadPlaylists(std::optional<qint64> selectPlaylistId = std::nullopt);
@@ -82,6 +83,7 @@ private:
     QProgressBar *m_scanProgress = nullptr;
     QAction *m_openAction = nullptr;
     QAction *m_addFolderAction = nullptr;
+    QAction *m_manageFoldersAction = nullptr;
     QAction *m_rescanAction = nullptr;
     LibraryScanner *m_scanner = nullptr;
     LibraryDb m_db;

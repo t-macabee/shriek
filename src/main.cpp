@@ -6,6 +6,7 @@
 #include <mpv/client.h>
 #include <sqlite3.h>
 
+#include "app/AppIcon.h"
 #include "app/MainWindow.h"
 
 int main(int argc, char *argv[])
@@ -17,6 +18,8 @@ int main(int argc, char *argv[])
 
     app.setApplicationName("shriek");
     app.setOrganizationName("shriek");
+    app.setWindowIcon(AppIcon::create());
+    app.setDesktopFileName(QStringLiteral("shriek"));
 
     const unsigned long mpvVersion = mpv_client_api_version();
     qInfo().noquote() << QStringLiteral("Shriek starting: sqlite3 %1, mpv client API %2.%3")

@@ -37,6 +37,7 @@
 #include "library/CoverCache.h"
 #include "library/LibraryScanner.h"
 #include "ui/AlbumTrackDelegate.h"
+#include "ui/FoldersDialog.h"
 #include "ui/LibraryTreeModel.h"
 #include "ui/PlaylistTracksModel.h"
 #include "ui/SidebarTreeView.h"
@@ -156,6 +157,9 @@ MainWindow::MainWindow(QWidget *parent)
 
     m_addFolderAction = m_mainMenu->addAction(tr("&Add Folder..."));
     connect(m_addFolderAction, &QAction::triggered, this, &MainWindow::addLibraryFolder);
+
+    m_manageFoldersAction = m_mainMenu->addAction(tr("&Manage Folders..."));
+    connect(m_manageFoldersAction, &QAction::triggered, this, &MainWindow::manageLibraryFolders);
 
     m_rescanAction = m_mainMenu->addAction(tr("Rescan Library"));
     connect(m_rescanAction, &QAction::triggered, this, &MainWindow::startScan);
@@ -649,6 +653,7 @@ void MainWindow::updateLibraryActions(bool forceIdle)
     const bool canRescan = dbOk && !busy && !m_settings.libraryFolders().isEmpty();
 
     m_addFolderAction->setEnabled(canAdd);
+    m_manageFoldersAction->setEnabled(canAdd);
     m_rescanAction->setEnabled(canRescan);
 }
 
@@ -990,6 +995,50 @@ void MainWindow::addLibraryFolder()
     m_settings.addLibraryFolder(dir);
     updateLibraryActions();
     startScan();
+}
+
+void MainWindow::manageLibraryFolders()
+{
+    FoldersDialog dialog(this);
+    dialog.setFolders(m_settings.libraryFolders());
+
+    bool folderAdded = false;
+    bool folderRemoved = false;
+
+    connect(&dialog, &FoldersDialog::folderAdded, this, [&](const QString &dir) {
+        if (m_settings.addLibraryFolder(dir))
+            folderAdded = true;
+    });
+    connect(&dialog, &FoldersDialog::folderRemoved, this, [&](const QString &dir) {
+        m_settings.removeLibraryFolder(dir);
+        if (!m_db.deleteTracksUnderFolder(dir, m_settings.libraryFolders()))
+            statusBar()->showMessage(m_db.lastError());
+        folderRemoved = true;
+    });
+
+    dialog.exec();
+
+    if (folderRemoved) {
+        reloadLibraryView();
+        const std::optional<Track> current = m_queue.currentTrack();
+        if (current && current->id >= 0) {
+            bool stillPresent = false;
+            for (const Track &track : m_allTracks) {
+                if (track.id == current->id) {
+                    stillPresent = true;
+                    break;
+                }
+            }
+            if (!stillPresent) {
+                m_queue.clear();
+                m_player->setNextFile(QString());
+                refreshNowPlayingIfActive();
+            }
+        }
+        updateLibraryActions();
+    }
+    if (folderAdded)
+        startScan();
 }
 
 void MainWindow::startScan()

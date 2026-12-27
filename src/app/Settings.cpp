@@ -44,6 +44,21 @@ bool Settings::addLibraryFolder(const QString &folder)
     return true;
 }
 
+bool Settings::removeLibraryFolder(const QString &folder)
+{
+    const QString normalized = QDir::cleanPath(folder);
+    QStringList folders = libraryFolders();
+    const qsizetype before = folders.size();
+    folders.removeIf([&normalized](const QString &entry) {
+        return QDir::cleanPath(entry) == normalized;
+    });
+    if (folders.size() == before)
+        return false;
+
+    setLibraryFolders(folders);
+    return true;
+}
+
 int Settings::volume() const
 {
     QSettings settings;

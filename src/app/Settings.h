@@ -10,6 +10,7 @@ public:
     QStringList libraryFolders() const;
     void setLibraryFolders(const QStringList &folders);
     bool addLibraryFolder(const QString &folder);
+    bool removeLibraryFolder(const QString &folder);
 
     int volume() const;
     void setVolume(int volume);

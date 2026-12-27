@@ -2,6 +2,7 @@
 
 #include <QHash>
 #include <QString>
+#include <QStringList>
 #include <QVector>
 
 #include "library/Track.h"
@@ -41,6 +42,7 @@ public:
     QHash<QString, ExistingFile> loadExistingFiles() const;
     bool upsertTrack(const Track &track);
     bool deleteTracksByIds(const QVector<qint64> &ids);
+    bool deleteTracksUnderFolder(const QString &folderPath, const QStringList &remainingRoots);
 
     QVector<Track> fetchAllTracks() const;
     LibraryStats fetchStats() const;

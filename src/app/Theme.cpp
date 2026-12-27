@@ -214,6 +214,42 @@ QProgressBar {
 QProgressBar::chunk {
     background: #b5b5b5;
 }
+QDialog, QMessageBox, QInputDialog {
+    background: #252525;
+    color: #e2e2e2;
+}
+QDialog QLabel {
+    color: #e2e2e2;
+}
+QDialog QListWidget {
+    background: #2c2c2c;
+    color: #e2e2e2;
+    border: 1px solid #171717;
+    outline: none;
+}
+QDialog QListWidget::item:selected {
+    background: #3f3f3f;
+    color: #f2f2f2;
+}
+QDialog QLineEdit {
+    background: #2c2c2c;
+    color: #e2e2e2;
+    border: 1px solid #454545;
+    padding: 4px 6px;
+}
+QDialog QPushButton {
+    background: #323232;
+    color: #e2e2e2;
+    border: 1px solid #444444;
+    border-radius: 3px;
+    padding: 5px 14px;
+}
+QDialog QPushButton:hover {
+    background: #3f3f3f;
+}
+QDialog QPushButton:disabled {
+    color: #6f6f6f;
+}
 )QSS";
 
 }

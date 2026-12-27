@@ -340,6 +340,71 @@ bool LibraryDb::deleteTracksByIds(const QVector<qint64> &ids)
     return true;
 }
 
+bool LibraryDb::deleteTracksUnderFolder(const QString &folderPath, const QStringList &remainingRoots)
+{
+    if (!m_db) {
+        m_lastError = QStringLiteral("SQLite connection is not open");
+        return false;
+    }
+
+    const QString cleanedFolder = QDir::cleanPath(folderPath);
+    QString folderPrefix = cleanedFolder;
+    if (!folderPrefix.endsWith(QLatin1Char('/')))
+        folderPrefix += QLatin1Char('/');
+
+    QStringList remainingCleaned;
+    QStringList remainingPrefixes;
+    for (const QString &root : remainingRoots) {
+        const QString cleaned = QDir::cleanPath(root);
+        if (cleaned.isEmpty())
+            continue;
+        remainingCleaned.append(cleaned);
+        remainingPrefixes.append(cleaned.endsWith(QLatin1Char('/'))
+                                    ? cleaned
+                                    : cleaned + QLatin1Char('/'));
+    }
+
+    const auto isCovered = [&remainingCleaned, &remainingPrefixes](const QString &dirPath) {
+        for (int i = 0; i < remainingCleaned.size(); ++i) {
+            if (dirPath == remainingCleaned.at(i) || dirPath.startsWith(remainingPrefixes.at(i)))
+                return true;
+        }
+        return false;
+    };
+
+    QVector<qint64> toDelete;
+    {
+        Statement st;
+        if (sqlite3_prepare_v2(m_db, "SELECT id, dir_path FROM tracks;", -1, &st.stmt, nullptr) != SQLITE_OK) {
+            captureError();
+            return false;
+        }
+        while (sqlite3_step(st.stmt) == SQLITE_ROW) {
+            const qint64 id = sqlite3_column_int64(st.stmt, 0);
+            const QString dirPath = readText(st.stmt, 1);
+            if (dirPath != cleanedFolder && !dirPath.startsWith(folderPrefix))
+                continue;
+            if (isCovered(dirPath))
+                continue;
+            toDelete.append(id);
+        }
+    }
+
+    if (toDelete.isEmpty())
+        return true;
+    if (!beginTransaction())
+        return false;
+    if (!deleteTracksByIds(toDelete)) {
+        rollbackTransaction();
+        return false;
+    }
+    if (!commitTransaction()) {
+        rollbackTransaction();
+        return false;
+    }
+    return true;
+}
+
 QVector<Track> LibraryDb::fetchAllTracks() const
 {
     QVector<Track> tracks;
