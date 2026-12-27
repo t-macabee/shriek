@@ -46,6 +46,15 @@ public:
     LibraryStats fetchStats() const;
     bool setRating(qint64 trackId, int rating);
 
+    QVector<Playlist> fetchPlaylists() const;
+    std::optional<qint64> createPlaylist(const QString &name);
+    bool renamePlaylist(qint64 playlistId, const QString &newName);
+    bool deletePlaylist(qint64 playlistId);
+
+    QVector<Track> fetchPlaylistTracks(qint64 playlistId) const;
+    bool appendTrackToPlaylist(qint64 playlistId, qint64 trackId);
+    bool replacePlaylistItems(qint64 playlistId, const QVector<qint64> &trackIds);
+
 private:
     bool exec(const char *sql);
     bool createSchema();

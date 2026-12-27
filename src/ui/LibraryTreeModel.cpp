@@ -109,7 +109,9 @@ QVariant LibraryTreeModel::data(const QModelIndex &index, int role) const
     return QVariant();
 }
 
-void LibraryTreeModel::populate(const QVector<Track> &tracks, const QStringList &libraryRoots)
+void LibraryTreeModel::populate(const QVector<Track> &tracks,
+                                const QStringList &libraryRoots,
+                                const QVector<Playlist> &playlists)
 {
     beginResetModel();
     m_root = std::make_unique<Node>();
@@ -118,6 +120,12 @@ void LibraryTreeModel::populate(const QVector<Track> &tracks, const QStringList 
     Node *artistsRoot = addChild(m_root.get(), NodeKind::ArtistsRoot, QStringLiteral("ARTISTS"));
     Node *genresRoot = addChild(m_root.get(), NodeKind::GenresRoot, QStringLiteral("GENRES"));
     Node *foldersRoot = addChild(m_root.get(), NodeKind::FoldersRoot, QStringLiteral("FOLDERS"));
+    Node *playlistsRoot = addChild(m_root.get(), NodeKind::PlaylistsRoot, QStringLiteral("PLAYLISTS"));
+
+    for (const Playlist &playlist : playlists) {
+        Node *playlistNode = addChild(playlistsRoot, NodeKind::Playlist, playlist.name);
+        playlistNode->playlistId = playlist.id;
+    }
 
     QMap<QString, QString> artistLabels;
     QHash<QString, QMap<QString, QString>> albumsByArtist;
@@ -282,6 +290,13 @@ LibraryTreeModel::FilterSelection LibraryTreeModel::selectionForIndex(const QMod
         selection.kind = NodeKind::Folder;
         selection.folderPath = node->folderPath;
         break;
+    case NodeKind::PlaylistsRoot:
+        selection.kind = NodeKind::PlaylistsRoot;
+        break;
+    case NodeKind::Playlist:
+        selection.kind = NodeKind::Playlist;
+        selection.playlistId = node->playlistId;
+        break;
     }
     return selection;
 }
@@ -304,6 +319,34 @@ QModelIndex LibraryTreeModel::artistsRootIndex() const
     for (int i = 0; i < static_cast<int>(m_root->children.size()); ++i) {
         if (m_root->children.at(i)->kind == NodeKind::ArtistsRoot)
             return createIndex(i, 0, m_root->children.at(i).get());
+    }
+    return QModelIndex();
+}
+
+QModelIndex LibraryTreeModel::playlistsRootIndex() const
+{
+    if (!m_root)
+        return QModelIndex();
+    for (int i = 0; i < static_cast<int>(m_root->children.size()); ++i) {
+        if (m_root->children.at(i)->kind == NodeKind::PlaylistsRoot)
+            return createIndex(i, 0, m_root->children.at(i).get());
+    }
+    return QModelIndex();
+}
+
+QModelIndex LibraryTreeModel::playlistIndex(qint64 playlistId) const
+{
+    if (!m_root)
+        return QModelIndex();
+    for (int i = 0; i < static_cast<int>(m_root->children.size()); ++i) {
+        Node *node = m_root->children.at(i).get();
+        if (node->kind != NodeKind::PlaylistsRoot)
+            continue;
+        for (int j = 0; j < static_cast<int>(node->children.size()); ++j) {
+            Node *child = node->children.at(j).get();
+            if (child->kind == NodeKind::Playlist && child->playlistId == playlistId)
+                return createIndex(j, 0, child);
+        }
     }
     return QModelIndex();
 }

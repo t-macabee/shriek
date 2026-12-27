@@ -8,13 +8,17 @@
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QHBoxLayout>
+#include <QInputDialog>
 #include <QKeySequence>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListView>
 #include <QMenu>
+#include <QMessageBox>
 #include <QProgressBar>
+#include <QShortcut>
 #include <QSplitter>
+#include <QStackedWidget>
 #include <QStatusBar>
 #include <QTimer>
 #include <QToolButton>
@@ -30,6 +34,7 @@
 #include "library/LibraryScanner.h"
 #include "ui/AlbumTrackDelegate.h"
 #include "ui/LibraryTreeModel.h"
+#include "ui/PlaylistTracksModel.h"
 #include "ui/SidebarTreeView.h"
 #include "ui/TrackListModel.h"
 #include "ui/TransportBar.h"
@@ -222,6 +227,7 @@ MainWindow::MainWindow(QWidget *parent)
 
     m_coverCache = new CoverCache(this);
     m_trackModel = new TrackListModel(this);
+    m_playlistModel = new PlaylistTracksModel(this);
     m_treeModel = new LibraryTreeModel(this);
     m_trackDelegate = new AlbumTrackDelegate(m_trackModel, m_coverCache, this);
 
@@ -238,9 +244,12 @@ MainWindow::MainWindow(QWidget *parent)
     m_sidebarView->setEditTriggers(QAbstractItemView::NoEditTriggers);
     m_sidebarView->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     m_sidebarView->setExpandsOnDoubleClick(false);
+    m_sidebarView->setContextMenuPolicy(Qt::CustomContextMenu);
     m_sidebarView->setMinimumWidth(160);
 
-    m_tracksView = new QListView(m_splitter);
+    m_viewStack = new QStackedWidget(m_splitter);
+
+    m_tracksView = new QListView(m_viewStack);
     m_tracksView->setObjectName(QStringLiteral("trackListView"));
     m_tracksView->setModel(m_trackModel);
     m_tracksView->setItemDelegate(m_trackDelegate);
@@ -251,10 +260,29 @@ MainWindow::MainWindow(QWidget *parent)
     m_tracksView->setResizeMode(QListView::Adjust);
     m_tracksView->viewport()->setMouseTracking(true);
     m_tracksView->setFrameShape(QFrame::NoFrame);
+    m_tracksView->setContextMenuPolicy(Qt::CustomContextMenu);
     m_tracksView->viewport()->installEventFilter(this);
 
+    m_playlistView = new QListView(m_viewStack);
+    m_playlistView->setObjectName(QStringLiteral("playlistView"));
+    m_playlistView->setModel(m_playlistModel);
+    m_playlistView->setSelectionMode(QAbstractItemView::SingleSelection);
+    m_playlistView->setDragEnabled(true);
+    m_playlistView->setAcceptDrops(true);
+    m_playlistView->setDropIndicatorShown(true);
+    m_playlistView->setDragDropMode(QAbstractItemView::InternalMove);
+    m_playlistView->setDefaultDropAction(Qt::MoveAction);
+    m_playlistView->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
+    m_playlistView->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    m_playlistView->setFrameShape(QFrame::NoFrame);
+    m_playlistView->setContextMenuPolicy(Qt::CustomContextMenu);
+
+    m_viewStack->addWidget(m_tracksView);
+    m_viewStack->addWidget(m_playlistView);
+    m_viewStack->setCurrentWidget(m_tracksView);
+
     m_splitter->addWidget(m_sidebarView);
-    m_splitter->addWidget(m_tracksView);
+    m_splitter->addWidget(m_viewStack);
     m_splitter->setSizes({210, 770});
     m_splitter->setStretchFactor(0, 0);
     m_splitter->setStretchFactor(1, 1);
@@ -280,13 +308,105 @@ MainWindow::MainWindow(QWidget *parent)
         m_currentSelection = selection;
         if (selection.kind == LibraryTreeModel::NodeKind::ArtistsRoot
             || selection.kind == LibraryTreeModel::NodeKind::GenresRoot
-            || selection.kind == LibraryTreeModel::NodeKind::FoldersRoot) {
+            || selection.kind == LibraryTreeModel::NodeKind::FoldersRoot
+            || selection.kind == LibraryTreeModel::NodeKind::PlaylistsRoot) {
             if (m_sidebarView->isExpanded(index))
                 m_sidebarView->collapse(index);
             else
                 m_sidebarView->expand(index);
         }
         applyCurrentView();
+    });
+    connect(m_sidebarView, &QWidget::customContextMenuRequested, this, [this](const QPoint &pos) {
+        const QModelIndex index = m_sidebarView->indexAt(pos);
+        if (!index.isValid())
+            return;
+        const LibraryTreeModel::FilterSelection selection = m_treeModel->selectionForIndex(index);
+        QMenu menu(this);
+        if (selection.kind == LibraryTreeModel::NodeKind::PlaylistsRoot) {
+            QAction *newAction = menu.addAction(tr("New Playlist..."));
+            connect(newAction, &QAction::triggered, this, [this]() {
+                createPlaylistInteractive();
+            });
+        } else if (selection.kind == LibraryTreeModel::NodeKind::Playlist) {
+            const qint64 playlistId = selection.playlistId;
+            QAction *renameAction = menu.addAction(tr("Rename..."));
+            connect(renameAction, &QAction::triggered, this, [this, playlistId]() {
+                renamePlaylistInteractive(playlistId);
+            });
+            QAction *deleteAction = menu.addAction(tr("Delete..."));
+            connect(deleteAction, &QAction::triggered, this, [this, playlistId]() {
+                deletePlaylistInteractive(playlistId);
+            });
+        } else {
+            return;
+        }
+        menu.exec(m_sidebarView->viewport()->mapToGlobal(pos));
+    });
+    connect(m_tracksView, &QWidget::customContextMenuRequested, this, [this](const QPoint &pos) {
+        const QModelIndex index = m_tracksView->indexAt(pos);
+        if (!index.isValid())
+            return;
+        const std::optional<Track> track = m_trackDelegate->trackAtPoint(
+            m_tracksView->visualRect(index), index, pos);
+        if (!track)
+            return;
+        const Track selectedTrack = *track;
+        QMenu menu(this);
+        QMenu *addMenu = menu.addMenu(tr("Add to Playlist"));
+        for (const Playlist &playlist : m_playlists) {
+            QAction *action = addMenu->addAction(playlist.name);
+            const qint64 playlistId = playlist.id;
+            const QString playlistName = playlist.name;
+            connect(action, &QAction::triggered, this, [this, playlistId, playlistName, selectedTrack]() {
+                addTrackToPlaylist(playlistId, playlistName, selectedTrack);
+            });
+        }
+        if (!m_playlists.isEmpty())
+            addMenu->addSeparator();
+        QAction *newAction = addMenu->addAction(tr("New Playlist..."));
+        connect(newAction, &QAction::triggered, this, [this, selectedTrack]() {
+            createPlaylistInteractive(selectedTrack, false);
+        });
+        menu.exec(m_tracksView->viewport()->mapToGlobal(pos));
+    });
+    connect(m_playlistView, &QListView::doubleClicked, this, [this](const QModelIndex &index) {
+        if (!index.isValid())
+            return;
+        const QVector<Track> tracks = m_playlistModel->tracks();
+        if (index.row() < 0 || index.row() >= tracks.size())
+            return;
+        m_queue.setQueue(tracks, index.row());
+        refreshNowPlayingIfActive();
+        playTrack(tracks.at(index.row()));
+    });
+    connect(m_playlistModel, &PlaylistTracksModel::orderChanged, this,
+            [this](const QVector<qint64> &trackIds) {
+                if (!m_currentSelection
+                    || m_currentSelection->kind != LibraryTreeModel::NodeKind::Playlist) {
+                    return;
+                }
+                if (!m_db.replacePlaylistItems(m_currentSelection->playlistId, trackIds))
+                    statusBar()->showMessage(m_db.lastError());
+            });
+    connect(m_playlistView, &QWidget::customContextMenuRequested, this, [this](const QPoint &pos) {
+        const QModelIndex index = m_playlistView->indexAt(pos);
+        if (!index.isValid())
+            return;
+        QMenu menu(this);
+        QAction *removeAction = menu.addAction(tr("Remove from Playlist"));
+        const int row = index.row();
+        connect(removeAction, &QAction::triggered, this, [this, row]() {
+            removeSelectedPlaylistTrack(row);
+        });
+        menu.exec(m_playlistView->viewport()->mapToGlobal(pos));
+    });
+    auto *deleteShortcut = new QShortcut(QKeySequence::Delete, m_playlistView);
+    deleteShortcut->setContext(Qt::WidgetShortcut);
+    connect(deleteShortcut, &QShortcut::activated, this, [this]() {
+        const QModelIndex index = m_playlistView->currentIndex();
+        if (index.isValid())
+            removeSelectedPlaylistTrack(index.row());
     });
     connect(m_trackDelegate, &AlbumTrackDelegate::trackActivated, this,
             [this](const QString &filePath, qint64 trackId) {
@@ -337,6 +457,7 @@ MainWindow::MainWindow(QWidget *parent)
                     return;
                 }
                 m_trackModel->updateTrackRating(trackId, newRating);
+                m_playlistModel->updateTrackRating(trackId, newRating);
                 for (Track &track : m_allTracks) {
                     if (track.id == trackId) {
                         track.rating = newRating;
@@ -349,6 +470,7 @@ MainWindow::MainWindow(QWidget *parent)
             [this](AudioPlayer::PlaybackState state) {
                 if (state == AudioPlayer::PlaybackState::Stopped) {
                     m_trackDelegate->setPlayingTrackId(-1);
+                    m_playlistModel->setPlayingTrackId(-1);
                     if (m_tracksView)
                         m_tracksView->viewport()->update();
                 }
@@ -369,6 +491,8 @@ MainWindow::MainWindow(QWidget *parent)
         } else {
             if (m_trackDelegate)
                 m_trackDelegate->setPlayingTrackId(-1);
+            if (m_playlistModel)
+                m_playlistModel->setPlayingTrackId(-1);
             if (m_tracksView)
                 m_tracksView->viewport()->update();
         }
@@ -494,74 +618,307 @@ void MainWindow::updateLibraryActions(bool forceIdle)
 void MainWindow::reloadLibraryView()
 {
     m_allTracks = m_db.fetchAllTracks();
-    m_treeModel->populate(m_allTracks, m_settings.libraryFolders());
+    m_playlists = m_db.fetchPlaylists();
+    m_treeModel->populate(m_allTracks, m_settings.libraryFolders(), m_playlists);
+
+    bool playlistMissing = false;
+    if (m_currentSelection && m_currentSelection->kind == LibraryTreeModel::NodeKind::Playlist) {
+        playlistMissing = true;
+        for (const Playlist &playlist : m_playlists) {
+            if (playlist.id == m_currentSelection->playlistId) {
+                playlistMissing = false;
+                break;
+            }
+        }
+    }
 
     const QModelIndex artistsIndex = m_treeModel->artistsRootIndex();
-    if (!m_currentSelection) {
+    if (!m_currentSelection || playlistMissing) {
         m_currentSelection = m_treeModel->selectionForIndex(artistsIndex);
         m_sidebarView->expand(artistsIndex);
         m_sidebarView->setCurrentIndex(artistsIndex);
+    } else if (m_currentSelection->kind == LibraryTreeModel::NodeKind::Playlist) {
+        const QModelIndex playlistIndex = m_treeModel->playlistIndex(m_currentSelection->playlistId);
+        if (playlistIndex.isValid()) {
+            const QModelIndex playlistsRoot = m_treeModel->playlistsRootIndex();
+            if (playlistsRoot.isValid())
+                m_sidebarView->expand(playlistsRoot);
+            m_sidebarView->setCurrentIndex(playlistIndex);
+        }
     }
     applyCurrentView();
 }
 
 void MainWindow::applyCurrentView()
 {
-    QVector<Track> filtered;
-
     if (!m_searchQuery.isEmpty()) {
+        QVector<Track> filtered;
         for (const Track &track : m_allTracks) {
             if (trackMatchesSearch(track, m_searchScope, m_searchQuery))
                 filtered.append(track);
         }
-    } else {
-        const LibraryTreeModel::FilterSelection selection = m_currentSelection.value_or(
-            LibraryTreeModel::FilterSelection());
-        switch (selection.kind) {
-        case LibraryTreeModel::NodeKind::NowPlaying:
-            filtered = m_queue.tracks();
-            break;
-        case LibraryTreeModel::NodeKind::ArtistsRoot:
-        case LibraryTreeModel::NodeKind::GenresRoot:
-        case LibraryTreeModel::NodeKind::FoldersRoot:
-            filtered = m_allTracks;
-            break;
-        case LibraryTreeModel::NodeKind::Artist:
-            for (const Track &track : m_allTracks) {
-                if (effectiveArtist(track).compare(selection.artist, Qt::CaseInsensitive) == 0)
-                    filtered.append(track);
-            }
-            break;
-        case LibraryTreeModel::NodeKind::ArtistAlbum:
-            for (const Track &track : m_allTracks) {
-                if (effectiveArtist(track).compare(selection.artist, Qt::CaseInsensitive) == 0
-                    && effectiveAlbum(track).compare(selection.album, Qt::CaseInsensitive) == 0) {
-                    filtered.append(track);
-                }
-            }
-            break;
-        case LibraryTreeModel::NodeKind::Genre:
-            for (const Track &track : m_allTracks) {
-                if (effectiveGenre(track).compare(selection.genre, Qt::CaseInsensitive) == 0)
-                    filtered.append(track);
-            }
-            break;
-        case LibraryTreeModel::NodeKind::Folder: {
-            const QString folderPath = selection.folderPath;
-            const QString prefix = folderPath.endsWith(QLatin1Char('/'))
-                ? folderPath
-                : folderPath + QLatin1Char('/');
-            for (const Track &track : m_allTracks) {
-                if (track.dirPath == folderPath || track.dirPath.startsWith(prefix))
-                    filtered.append(track);
-            }
-            break;
+        m_viewStack->setCurrentWidget(m_tracksView);
+        m_trackModel->setTracks(filtered);
+        const LibraryStats stats = m_trackModel->stats();
+        m_statsLabel->setText(tr("%1 tracks, %2 total time, %3 MB")
+            .arg(stats.trackCount)
+            .arg(formatDuration(stats.totalDurationSec))
+            .arg(formatSizeMb(stats.totalSizeBytes)));
+        return;
+    }
+
+    const LibraryTreeModel::FilterSelection selection = m_currentSelection.value_or(
+        LibraryTreeModel::FilterSelection());
+    if (selection.kind == LibraryTreeModel::NodeKind::Playlist) {
+        const QVector<Track> items = m_db.fetchPlaylistTracks(selection.playlistId);
+        m_playlistModel->setTracks(items);
+        m_playlistModel->setPlayingTrackId(m_trackDelegate->playingTrackId());
+        m_viewStack->setCurrentWidget(m_playlistView);
+        const LibraryStats stats = m_playlistModel->stats();
+        m_statsLabel->setText(tr("%1 tracks, %2 total time, %3 MB")
+            .arg(stats.trackCount)
+            .arg(formatDuration(stats.totalDurationSec))
+            .arg(formatSizeMb(stats.totalSizeBytes)));
+        return;
+    }
+
+    QVector<Track> filtered;
+    switch (selection.kind) {
+    case LibraryTreeModel::NodeKind::NowPlaying:
+        filtered = m_queue.tracks();
+        break;
+    case LibraryTreeModel::NodeKind::ArtistsRoot:
+    case LibraryTreeModel::NodeKind::GenresRoot:
+    case LibraryTreeModel::NodeKind::FoldersRoot:
+    case LibraryTreeModel::NodeKind::PlaylistsRoot:
+        filtered = m_allTracks;
+        break;
+    case LibraryTreeModel::NodeKind::Artist:
+        for (const Track &track : m_allTracks) {
+            if (effectiveArtist(track).compare(selection.artist, Qt::CaseInsensitive) == 0)
+                filtered.append(track);
         }
+        break;
+    case LibraryTreeModel::NodeKind::ArtistAlbum:
+        for (const Track &track : m_allTracks) {
+            if (effectiveArtist(track).compare(selection.artist, Qt::CaseInsensitive) == 0
+                && effectiveAlbum(track).compare(selection.album, Qt::CaseInsensitive) == 0) {
+                filtered.append(track);
+            }
+        }
+        break;
+    case LibraryTreeModel::NodeKind::Genre:
+        for (const Track &track : m_allTracks) {
+            if (effectiveGenre(track).compare(selection.genre, Qt::CaseInsensitive) == 0)
+                filtered.append(track);
+        }
+        break;
+    case LibraryTreeModel::NodeKind::Folder: {
+        const QString folderPath = selection.folderPath;
+        const QString prefix = folderPath.endsWith(QLatin1Char('/'))
+            ? folderPath
+            : folderPath + QLatin1Char('/');
+        for (const Track &track : m_allTracks) {
+            if (track.dirPath == folderPath || track.dirPath.startsWith(prefix))
+                filtered.append(track);
+        }
+        break;
+    }
+    case LibraryTreeModel::NodeKind::Playlist:
+        break;
+    }
+
+    m_viewStack->setCurrentWidget(m_tracksView);
+    m_trackModel->setTracks(filtered);
+    const LibraryStats stats = m_trackModel->stats();
+    m_statsLabel->setText(tr("%1 tracks, %2 total time, %3 MB")
+        .arg(stats.trackCount)
+        .arg(formatDuration(stats.totalDurationSec))
+        .arg(formatSizeMb(stats.totalSizeBytes)));
+}
+
+void MainWindow::reloadPlaylists(std::optional<qint64> selectPlaylistId)
+{
+    bool artistsExpanded = false;
+    bool genresExpanded = false;
+    bool foldersExpanded = false;
+    const int oldTopRows = m_treeModel->rowCount();
+    for (int i = 0; i < oldTopRows; ++i) {
+        const QModelIndex index = m_treeModel->index(i, 0);
+        const LibraryTreeModel::FilterSelection selection = m_treeModel->selectionForIndex(index);
+        if (selection.kind == LibraryTreeModel::NodeKind::ArtistsRoot)
+            artistsExpanded = m_sidebarView->isExpanded(index);
+        else if (selection.kind == LibraryTreeModel::NodeKind::GenresRoot)
+            genresExpanded = m_sidebarView->isExpanded(index);
+        else if (selection.kind == LibraryTreeModel::NodeKind::FoldersRoot)
+            foldersExpanded = m_sidebarView->isExpanded(index);
+    }
+
+    m_playlists = m_db.fetchPlaylists();
+    m_treeModel->populate(m_allTracks, m_settings.libraryFolders(), m_playlists);
+
+    const int newTopRows = m_treeModel->rowCount();
+    for (int i = 0; i < newTopRows; ++i) {
+        const QModelIndex index = m_treeModel->index(i, 0);
+        const LibraryTreeModel::FilterSelection selection = m_treeModel->selectionForIndex(index);
+        if (selection.kind == LibraryTreeModel::NodeKind::ArtistsRoot && artistsExpanded)
+            m_sidebarView->expand(index);
+        else if (selection.kind == LibraryTreeModel::NodeKind::GenresRoot && genresExpanded)
+            m_sidebarView->expand(index);
+        else if (selection.kind == LibraryTreeModel::NodeKind::FoldersRoot && foldersExpanded)
+            m_sidebarView->expand(index);
+    }
+
+    const QModelIndex playlistsRoot = m_treeModel->playlistsRootIndex();
+    if (playlistsRoot.isValid())
+        m_sidebarView->expand(playlistsRoot);
+
+    bool selected = false;
+    if (selectPlaylistId) {
+        const QModelIndex index = m_treeModel->playlistIndex(*selectPlaylistId);
+        if (index.isValid()) {
+            m_currentSelection = m_treeModel->selectionForIndex(index);
+            m_sidebarView->setCurrentIndex(index);
+            selected = true;
         }
     }
 
-    m_trackModel->setTracks(filtered);
-    const LibraryStats stats = m_trackModel->stats();
+    if (!selected && m_currentSelection
+        && m_currentSelection->kind == LibraryTreeModel::NodeKind::Playlist) {
+        const QModelIndex index = m_treeModel->playlistIndex(m_currentSelection->playlistId);
+        if (index.isValid()) {
+            m_sidebarView->setCurrentIndex(index);
+            selected = true;
+        } else {
+            const QModelIndex artistsIndex = m_treeModel->artistsRootIndex();
+            m_currentSelection = m_treeModel->selectionForIndex(artistsIndex);
+            m_sidebarView->expand(artistsIndex);
+            m_sidebarView->setCurrentIndex(artistsIndex);
+            selected = true;
+        }
+    }
+
+    if (!selected && m_currentSelection) {
+        const LibraryTreeModel::NodeKind kind = m_currentSelection->kind;
+        if (kind == LibraryTreeModel::NodeKind::NowPlaying
+            || kind == LibraryTreeModel::NodeKind::ArtistsRoot
+            || kind == LibraryTreeModel::NodeKind::GenresRoot
+            || kind == LibraryTreeModel::NodeKind::FoldersRoot
+            || kind == LibraryTreeModel::NodeKind::PlaylistsRoot) {
+            for (int i = 0; i < newTopRows; ++i) {
+                const QModelIndex index = m_treeModel->index(i, 0);
+                if (m_treeModel->selectionForIndex(index).kind == kind) {
+                    m_currentSelection = m_treeModel->selectionForIndex(index);
+                    m_sidebarView->setCurrentIndex(index);
+                    break;
+                }
+            }
+        }
+    }
+
+    applyCurrentView();
+}
+
+void MainWindow::createPlaylistInteractive(std::optional<Track> trackToAdd, bool selectCreated)
+{
+    bool ok = false;
+    const QString name = QInputDialog::getText(
+        this, tr("New Playlist"), tr("Playlist name:"), QLineEdit::Normal, QString(), &ok);
+    if (!ok)
+        return;
+
+    const std::optional<qint64> playlistId = m_db.createPlaylist(name);
+    if (!playlistId) {
+        statusBar()->showMessage(m_db.lastError());
+        return;
+    }
+
+    if (trackToAdd && !m_db.appendTrackToPlaylist(*playlistId, trackToAdd->id))
+        statusBar()->showMessage(m_db.lastError());
+
+    reloadPlaylists(selectCreated ? playlistId : std::nullopt);
+    if (trackToAdd)
+        statusBar()->showMessage(tr("Added to %1").arg(name.trimmed()));
+}
+
+void MainWindow::renamePlaylistInteractive(qint64 playlistId)
+{
+    QString currentName;
+    for (const Playlist &playlist : m_playlists) {
+        if (playlist.id == playlistId) {
+            currentName = playlist.name;
+            break;
+        }
+    }
+
+    bool ok = false;
+    const QString name = QInputDialog::getText(
+        this, tr("Rename Playlist"), tr("Playlist name:"), QLineEdit::Normal, currentName, &ok);
+    if (!ok)
+        return;
+
+    if (!m_db.renamePlaylist(playlistId, name)) {
+        statusBar()->showMessage(m_db.lastError());
+        return;
+    }
+    reloadPlaylists(playlistId);
+}
+
+void MainWindow::deletePlaylistInteractive(qint64 playlistId)
+{
+    QString name;
+    for (const Playlist &playlist : m_playlists) {
+        if (playlist.id == playlistId) {
+            name = playlist.name;
+            break;
+        }
+    }
+
+    const QMessageBox::StandardButton answer = QMessageBox::question(
+        this,
+        tr("Delete Playlist"),
+        tr("Delete playlist \"%1\"?").arg(name),
+        QMessageBox::Yes | QMessageBox::No,
+        QMessageBox::No);
+    if (answer != QMessageBox::Yes)
+        return;
+
+    if (!m_db.deletePlaylist(playlistId)) {
+        statusBar()->showMessage(m_db.lastError());
+        return;
+    }
+    reloadPlaylists();
+}
+
+void MainWindow::addTrackToPlaylist(qint64 playlistId, const QString &playlistName, const Track &track)
+{
+    if (!m_db.appendTrackToPlaylist(playlistId, track.id)) {
+        statusBar()->showMessage(m_db.lastError());
+        return;
+    }
+    if (m_currentSelection
+        && m_currentSelection->kind == LibraryTreeModel::NodeKind::Playlist
+        && m_currentSelection->playlistId == playlistId) {
+        applyCurrentView();
+    }
+    statusBar()->showMessage(tr("Added to %1").arg(playlistName));
+}
+
+void MainWindow::removeSelectedPlaylistTrack(int row)
+{
+    if (!m_currentSelection
+        || m_currentSelection->kind != LibraryTreeModel::NodeKind::Playlist) {
+        return;
+    }
+    if (row < 0 || row >= m_playlistModel->rowCount())
+        return;
+
+    const qint64 playlistId = m_currentSelection->playlistId;
+    m_playlistModel->removeRowAt(row);
+    if (!m_db.replacePlaylistItems(playlistId, m_playlistModel->trackIds()))
+        statusBar()->showMessage(m_db.lastError());
+
+    const LibraryStats stats = m_playlistModel->stats();
     m_statsLabel->setText(tr("%1 tracks, %2 total time, %3 MB")
         .arg(stats.trackCount)
         .arg(formatDuration(stats.totalDurationSec))
@@ -638,6 +995,8 @@ void MainWindow::loadFile(const QString &filePath, qint64 trackId)
     statusBar()->clearMessage();
     if (m_trackDelegate)
         m_trackDelegate->setPlayingTrackId(trackId);
+    if (m_playlistModel)
+        m_playlistModel->setPlayingTrackId(trackId);
     if (m_tracksView)
         m_tracksView->viewport()->update();
     m_player->loadFile(filePath);
@@ -656,6 +1015,8 @@ void MainWindow::updateActiveTrackUi(const Track &track)
     statusBar()->clearMessage();
     if (m_trackDelegate)
         m_trackDelegate->setPlayingTrackId(track.id);
+    if (m_playlistModel)
+        m_playlistModel->setPlayingTrackId(track.id);
     if (m_tracksView)
         m_tracksView->viewport()->update();
 }

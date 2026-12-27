@@ -391,3 +391,20 @@ void AlbumTrackDelegate::clearHover()
 {
     m_hoveredTrackId = -1;
 }
+
+std::optional<Track> AlbumTrackDelegate::trackAtPoint(const QRect &optionRect,
+                                                      const QModelIndex &index,
+                                                      const QPoint &pos) const
+{
+    if (!m_model || !index.isValid())
+        return std::nullopt;
+    const AlbumGroup *album = m_model->albumAt(index.row());
+    if (!album)
+        return std::nullopt;
+    int trackIndex = -1;
+    if (!trackIndexAtPoint(optionRect, *album, pos, &trackIndex))
+        return std::nullopt;
+    if (trackIndex < 0 || trackIndex >= album->tracks.size())
+        return std::nullopt;
+    return album->tracks.at(trackIndex);
+}

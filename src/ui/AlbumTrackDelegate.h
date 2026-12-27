@@ -2,6 +2,10 @@
 
 #include <QStyledItemDelegate>
 
+#include <optional>
+
+#include "library/Track.h"
+
 class CoverCache;
 class TrackListModel;
 
@@ -20,6 +24,9 @@ public:
     void setPlayingTrackId(qint64 trackId);
     qint64 playingTrackId() const { return m_playingTrackId; }
     void clearHover();
+    std::optional<Track> trackAtPoint(const QRect &optionRect,
+                                      const QModelIndex &index,
+                                      const QPoint &pos) const;
 
 signals:
     void trackActivated(const QString &filePath, qint64 trackId);

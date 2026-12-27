@@ -132,6 +132,47 @@ QMainWindow {
 #trackListView QScrollBar::sub-page:vertical {
     background: none;
 }
+#playlistView {
+    background: #ffffff;
+    color: #222222;
+    border: none;
+    outline: none;
+}
+#playlistView::item {
+    padding: 0px 14px;
+    border-bottom: 1px solid #f0f0f0;
+}
+#playlistView::item:hover {
+    background: #f3f3f3;
+}
+#playlistView::item:selected {
+    background: #e6e6e6;
+    color: #222222;
+}
+#playlistView QScrollBar:vertical {
+    background: #f0f0f0;
+    width: 10px;
+    margin: 0px;
+    border: none;
+}
+#playlistView QScrollBar::handle:vertical {
+    background: #707070;
+    min-height: 24px;
+    border: none;
+}
+#playlistView QScrollBar::handle:vertical:hover {
+    background: #555555;
+}
+#playlistView QScrollBar::add-line:vertical,
+#playlistView QScrollBar::sub-line:vertical {
+    height: 0px;
+    border: none;
+    background: none;
+}
+#playlistView QScrollBar::add-page:vertical,
+#playlistView QScrollBar::sub-page:vertical {
+    background: none;
+}
 #transportBar {
     background: #252525;
     border-top: 1px solid #1b1b1b;

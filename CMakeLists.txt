@@ -41,6 +41,8 @@ qt_add_executable(shriek
     src/ui/SidebarTreeView.cpp
     src/ui/AlbumTrackDelegate.h
     src/ui/AlbumTrackDelegate.cpp
+    src/ui/PlaylistTracksModel.h
+    src/ui/PlaylistTracksModel.cpp
     src/ui/TransportBar.h
     src/ui/TransportBar.cpp
 )

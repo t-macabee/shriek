@@ -1,6 +1,7 @@
 #include "library/LibraryDb.h"
 
 #include <QByteArray>
+#include <QDateTime>
 #include <QDir>
 #include <QFileInfo>
 #include <QStandardPaths>
@@ -60,6 +61,29 @@ std::optional<int> readOptionalInt(sqlite3_stmt *stmt, int col)
     if (sqlite3_column_type(stmt, col) == SQLITE_NULL)
         return std::nullopt;
     return sqlite3_column_int(stmt, col);
+}
+
+Track readTrack(sqlite3_stmt *stmt)
+{
+    Track t;
+    t.id = sqlite3_column_int64(stmt, 0);
+    t.path = readText(stmt, 1);
+    t.dirPath = readText(stmt, 2);
+    t.fileName = readText(stmt, 3);
+    t.fileSize = sqlite3_column_int64(stmt, 4);
+    t.mtimeSec = sqlite3_column_int64(stmt, 5);
+    t.title = readText(stmt, 6);
+    t.artist = readText(stmt, 7);
+    t.albumArtist = readText(stmt, 8);
+    t.album = readText(stmt, 9);
+    t.genre = readText(stmt, 10);
+    t.trackNo = readOptionalInt(stmt, 11);
+    t.discNo = readOptionalInt(stmt, 12);
+    t.year = readOptionalInt(stmt, 13);
+    t.durationSec = sqlite3_column_int(stmt, 14);
+    t.rating = sqlite3_column_int(stmt, 15);
+    t.addedAt = sqlite3_column_int64(stmt, 16);
+    return t;
 }
 
 }
@@ -340,27 +364,8 @@ QVector<Track> LibraryDb::fetchAllTracks() const
         return tracks;
     }
 
-    while (sqlite3_step(st.stmt) == SQLITE_ROW) {
-        Track t;
-        t.id = sqlite3_column_int64(st.stmt, 0);
-        t.path = readText(st.stmt, 1);
-        t.dirPath = readText(st.stmt, 2);
-        t.fileName = readText(st.stmt, 3);
-        t.fileSize = sqlite3_column_int64(st.stmt, 4);
-        t.mtimeSec = sqlite3_column_int64(st.stmt, 5);
-        t.title = readText(st.stmt, 6);
-        t.artist = readText(st.stmt, 7);
-        t.albumArtist = readText(st.stmt, 8);
-        t.album = readText(st.stmt, 9);
-        t.genre = readText(st.stmt, 10);
-        t.trackNo = readOptionalInt(st.stmt, 11);
-        t.discNo = readOptionalInt(st.stmt, 12);
-        t.year = readOptionalInt(st.stmt, 13);
-        t.durationSec = sqlite3_column_int(st.stmt, 14);
-        t.rating = sqlite3_column_int(st.stmt, 15);
-        t.addedAt = sqlite3_column_int64(st.stmt, 16);
-        tracks.append(t);
-    }
+    while (sqlite3_step(st.stmt) == SQLITE_ROW)
+        tracks.append(readTrack(st.stmt));
 
     return tracks;
 }
@@ -410,4 +415,239 @@ LibraryStats LibraryDb::fetchStats() const
     }
 
     return stats;
+}
+
+QVector<Playlist> LibraryDb::fetchPlaylists() const
+{
+    QVector<Playlist> playlists;
+    if (!m_db)
+        return playlists;
+
+    static const char kSql[] =
+        "SELECT id, name, sort_order, created_at FROM playlists ORDER BY sort_order, LOWER(name), id;";
+
+    Statement st;
+    if (sqlite3_prepare_v2(m_db, kSql, -1, &st.stmt, nullptr) != SQLITE_OK) {
+        qWarning() << "LibraryDb::fetchPlaylists prepare failed:" << sqlite3_errmsg(m_db);
+        return playlists;
+    }
+
+    while (sqlite3_step(st.stmt) == SQLITE_ROW) {
+        Playlist p;
+        p.id = sqlite3_column_int64(st.stmt, 0);
+        p.name = readText(st.stmt, 1);
+        p.sortOrder = sqlite3_column_int(st.stmt, 2);
+        p.createdAt = sqlite3_column_int64(st.stmt, 3);
+        playlists.append(p);
+    }
+
+    return playlists;
+}
+
+std::optional<qint64> LibraryDb::createPlaylist(const QString &name)
+{
+    if (!m_db) {
+        m_lastError = QStringLiteral("SQLite connection is not open");
+        return std::nullopt;
+    }
+
+    const QString trimmed = name.trimmed();
+    if (trimmed.isEmpty()) {
+        m_lastError = QStringLiteral("Playlist name cannot be empty.");
+        return std::nullopt;
+    }
+
+    int nextOrder = 0;
+    {
+        Statement orderSt;
+        if (sqlite3_prepare_v2(m_db, "SELECT COALESCE(MAX(sort_order), -1) + 1 FROM playlists;", -1, &orderSt.stmt, nullptr) != SQLITE_OK) {
+            captureError();
+            return std::nullopt;
+        }
+        if (sqlite3_step(orderSt.stmt) == SQLITE_ROW)
+            nextOrder = sqlite3_column_int(orderSt.stmt, 0);
+    }
+
+    Statement st;
+    if (sqlite3_prepare_v2(m_db,
+                           "INSERT INTO playlists (name, sort_order, created_at) VALUES (?1, ?2, ?3);",
+                           -1, &st.stmt, nullptr) != SQLITE_OK) {
+        captureError();
+        return std::nullopt;
+    }
+
+    const QByteArray nameUtf8 = trimmed.toUtf8();
+    sqlite3_bind_text(st.stmt, 1, nameUtf8.constData(), nameUtf8.size(), SQLITE_TRANSIENT);
+    sqlite3_bind_int(st.stmt, 2, nextOrder);
+    sqlite3_bind_int64(st.stmt, 3, QDateTime::currentSecsSinceEpoch());
+
+    if (sqlite3_step(st.stmt) != SQLITE_DONE) {
+        captureError();
+        return std::nullopt;
+    }
+    return sqlite3_last_insert_rowid(m_db);
+}
+
+bool LibraryDb::renamePlaylist(qint64 playlistId, const QString &newName)
+{
+    if (!m_db) {
+        m_lastError = QStringLiteral("SQLite connection is not open");
+        return false;
+    }
+
+    const QString trimmed = newName.trimmed();
+    if (trimmed.isEmpty()) {
+        m_lastError = QStringLiteral("Playlist name cannot be empty.");
+        return false;
+    }
+
+    Statement st;
+    if (sqlite3_prepare_v2(m_db,
+                           "UPDATE playlists SET name = ?1 WHERE id = ?2;",
+                           -1, &st.stmt, nullptr) != SQLITE_OK) {
+        captureError();
+        return false;
+    }
+
+    const QByteArray nameUtf8 = trimmed.toUtf8();
+    sqlite3_bind_text(st.stmt, 1, nameUtf8.constData(), nameUtf8.size(), SQLITE_TRANSIENT);
+    sqlite3_bind_int64(st.stmt, 2, playlistId);
+
+    if (sqlite3_step(st.stmt) != SQLITE_DONE) {
+        captureError();
+        return false;
+    }
+    return true;
+}
+
+bool LibraryDb::deletePlaylist(qint64 playlistId)
+{
+    if (!m_db) {
+        m_lastError = QStringLiteral("SQLite connection is not open");
+        return false;
+    }
+
+    Statement st;
+    if (sqlite3_prepare_v2(m_db, "DELETE FROM playlists WHERE id = ?1;", -1, &st.stmt, nullptr) != SQLITE_OK) {
+        captureError();
+        return false;
+    }
+
+    sqlite3_bind_int64(st.stmt, 1, playlistId);
+    if (sqlite3_step(st.stmt) != SQLITE_DONE) {
+        captureError();
+        return false;
+    }
+    return true;
+}
+
+QVector<Track> LibraryDb::fetchPlaylistTracks(qint64 playlistId) const
+{
+    QVector<Track> tracks;
+    if (!m_db)
+        return tracks;
+
+    static const char kSql[] = R"SQL(
+        SELECT t.id, t.path, t.dir_path, t.file_name, t.file_size, t.mtime_sec,
+               t.title, t.artist, t.album_artist, t.album, t.genre,
+               t.track_no, t.disc_no, t.year, t.duration_sec, t.rating, t.added_at
+        FROM playlist_items pi
+        JOIN tracks t ON t.id = pi.track_id
+        WHERE pi.playlist_id = ?1
+        ORDER BY pi.position;
+    )SQL";
+
+    Statement st;
+    if (sqlite3_prepare_v2(m_db, kSql, -1, &st.stmt, nullptr) != SQLITE_OK) {
+        qWarning() << "LibraryDb::fetchPlaylistTracks prepare failed:" << sqlite3_errmsg(m_db);
+        return tracks;
+    }
+
+    sqlite3_bind_int64(st.stmt, 1, playlistId);
+    while (sqlite3_step(st.stmt) == SQLITE_ROW)
+        tracks.append(readTrack(st.stmt));
+
+    return tracks;
+}
+
+bool LibraryDb::appendTrackToPlaylist(qint64 playlistId, qint64 trackId)
+{
+    if (!m_db) {
+        m_lastError = QStringLiteral("SQLite connection is not open");
+        return false;
+    }
+
+    static const char kSql[] = R"SQL(
+        INSERT INTO playlist_items (playlist_id, track_id, position)
+        VALUES (?1, ?2, COALESCE((SELECT MAX(position) + 1 FROM playlist_items WHERE playlist_id = ?1), 0));
+    )SQL";
+
+    Statement st;
+    if (sqlite3_prepare_v2(m_db, kSql, -1, &st.stmt, nullptr) != SQLITE_OK) {
+        captureError();
+        return false;
+    }
+
+    sqlite3_bind_int64(st.stmt, 1, playlistId);
+    sqlite3_bind_int64(st.stmt, 2, trackId);
+    if (sqlite3_step(st.stmt) != SQLITE_DONE) {
+        captureError();
+        return false;
+    }
+    return true;
+}
+
+bool LibraryDb::replacePlaylistItems(qint64 playlistId, const QVector<qint64> &trackIds)
+{
+    if (!m_db) {
+        m_lastError = QStringLiteral("SQLite connection is not open");
+        return false;
+    }
+
+    if (!beginTransaction())
+        return false;
+
+    {
+        Statement delSt;
+        if (sqlite3_prepare_v2(m_db,
+                               "DELETE FROM playlist_items WHERE playlist_id = ?1;",
+                               -1, &delSt.stmt, nullptr) != SQLITE_OK) {
+            captureError();
+            rollbackTransaction();
+            return false;
+        }
+        sqlite3_bind_int64(delSt.stmt, 1, playlistId);
+        if (sqlite3_step(delSt.stmt) != SQLITE_DONE) {
+            captureError();
+            rollbackTransaction();
+            return false;
+        }
+
+        Statement insSt;
+        if (sqlite3_prepare_v2(m_db,
+                               "INSERT INTO playlist_items (playlist_id, track_id, position) VALUES (?1, ?2, ?3);",
+                               -1, &insSt.stmt, nullptr) != SQLITE_OK) {
+            captureError();
+            rollbackTransaction();
+            return false;
+        }
+
+        for (int i = 0; i < trackIds.size(); ++i) {
+            sqlite3_reset(insSt.stmt);
+            sqlite3_bind_int64(insSt.stmt, 1, playlistId);
+            sqlite3_bind_int64(insSt.stmt, 2, trackIds.at(i));
+            sqlite3_bind_int(insSt.stmt, 3, i);
+            if (sqlite3_step(insSt.stmt) != SQLITE_DONE) {
+                captureError();
+                rollbackTransaction();
+                return false;
+            }
+        }
+    }
+
+    if (!commitTransaction()) {
+        rollbackTransaction();
+        return false;
+    }
+    return true;
 }

@@ -21,8 +21,10 @@ class QListView;
 class QMenu;
 class QProgressBar;
 class QSplitter;
+class QStackedWidget;
 class QTimer;
 class QToolButton;
+class PlaylistTracksModel;
 class SidebarTreeView;
 class TrackListModel;
 class TransportBar;
@@ -50,7 +52,14 @@ private:
     void addLibraryFolder();
     void startScan();
     void reloadLibraryView();
+    void reloadPlaylists(std::optional<qint64> selectPlaylistId = std::nullopt);
     void updateLibraryActions(bool forceIdle = false);
+    void createPlaylistInteractive(std::optional<Track> trackToAdd = std::nullopt,
+                                   bool selectCreated = true);
+    void renamePlaylistInteractive(qint64 playlistId);
+    void deletePlaylistInteractive(qint64 playlistId);
+    void addTrackToPlaylist(qint64 playlistId, const QString &playlistName, const Track &track);
+    void removeSelectedPlaylistTrack(int row);
 
     AudioPlayer *m_player = nullptr;
     TransportBar *m_transportBar = nullptr;
@@ -62,8 +71,11 @@ private:
     QSplitter *m_splitter = nullptr;
     SidebarTreeView *m_sidebarView = nullptr;
     LibraryTreeModel *m_treeModel = nullptr;
+    QStackedWidget *m_viewStack = nullptr;
     QListView *m_tracksView = nullptr;
+    QListView *m_playlistView = nullptr;
     TrackListModel *m_trackModel = nullptr;
+    PlaylistTracksModel *m_playlistModel = nullptr;
     AlbumTrackDelegate *m_trackDelegate = nullptr;
     CoverCache *m_coverCache = nullptr;
     QProgressBar *m_scanProgress = nullptr;
@@ -75,6 +87,7 @@ private:
     Settings m_settings;
     PlaybackQueue m_queue;
     QVector<Track> m_allTracks;
+    QVector<Playlist> m_playlists;
     std::optional<LibraryTreeModel::FilterSelection> m_currentSelection;
     QString m_searchScope = QStringLiteral("All");
     QString m_searchQuery;

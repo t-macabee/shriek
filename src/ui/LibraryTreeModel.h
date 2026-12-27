@@ -23,7 +23,9 @@ public:
         GenresRoot,
         Genre,
         FoldersRoot,
-        Folder
+        Folder,
+        PlaylistsRoot,
+        Playlist
     };
 
     struct FilterSelection
@@ -33,6 +35,7 @@ public:
         QString album;
         QString genre;
         QString folderPath;
+        qint64 playlistId = -1;
     };
 
     explicit LibraryTreeModel(QObject *parent = nullptr);
@@ -44,10 +47,14 @@ public:
     int columnCount(const QModelIndex &parent = QModelIndex()) const override;
     QVariant data(const QModelIndex &index, int role = Qt::DisplayRole) const override;
 
-    void populate(const QVector<Track> &tracks, const QStringList &libraryRoots);
+    void populate(const QVector<Track> &tracks,
+                  const QStringList &libraryRoots,
+                  const QVector<Playlist> &playlists);
     FilterSelection selectionForIndex(const QModelIndex &index) const;
     QModelIndex nowPlayingIndex() const;
     QModelIndex artistsRootIndex() const;
+    QModelIndex playlistsRootIndex() const;
+    QModelIndex playlistIndex(qint64 playlistId) const;
 
 private:
     struct Node
@@ -58,6 +65,7 @@ private:
         QString album;
         QString genre;
         QString folderPath;
+        qint64 playlistId = -1;
         Node *parent = nullptr;
         int row = 0;
         std::vector<std::unique_ptr<Node>> children;
