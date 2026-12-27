@@ -18,10 +18,11 @@ int main(int argc, char *argv[])
     app.setApplicationName("shriek");
     app.setOrganizationName("shriek");
 
+    const unsigned long mpvVersion = mpv_client_api_version();
     qInfo().noquote() << QStringLiteral("Shriek starting: sqlite3 %1, mpv client API %2.%3")
                              .arg(QString::fromUtf8(sqlite3_libversion()))
-                             .arg(MPV_CLIENT_API_VERSION >> 16)
-                             .arg(MPV_CLIENT_API_VERSION & 0xFFFF);
+                             .arg(mpvVersion >> 16)
+                             .arg(mpvVersion & 0xFFFF);
 
     MainWindow window;
     window.show();

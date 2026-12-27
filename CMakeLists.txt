@@ -18,8 +18,15 @@ qt_add_executable(shriek
     src/main.cpp
     src/app/MainWindow.h
     src/app/MainWindow.cpp
+    src/app/Settings.h
+    src/app/Settings.cpp
     src/audio/AudioPlayer.h
     src/audio/AudioPlayer.cpp
+    src/library/Track.h
+    src/library/LibraryDb.h
+    src/library/LibraryDb.cpp
+    src/library/LibraryScanner.h
+    src/library/LibraryScanner.cpp
     src/ui/TransportBar.h
     src/ui/TransportBar.cpp
 )
