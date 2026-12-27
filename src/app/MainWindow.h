@@ -13,6 +13,7 @@ class AlbumTrackDelegate;
 class AudioPlayer;
 class CoverCache;
 class LibraryScanner;
+class MprisService;
 class QAction;
 class QCloseEvent;
 class QLabel;
@@ -80,6 +81,7 @@ private:
     PlaylistTracksModel *m_playlistModel = nullptr;
     AlbumTrackDelegate *m_trackDelegate = nullptr;
     CoverCache *m_coverCache = nullptr;
+    MprisService *m_mpris = nullptr;
     QProgressBar *m_scanProgress = nullptr;
     QAction *m_openAction = nullptr;
     QAction *m_addFolderAction = nullptr;

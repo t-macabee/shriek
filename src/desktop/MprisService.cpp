@@ -1,0 +1,353 @@
+#include "desktop/MprisService.h"
+
+#include <QDBusAbstractAdaptor>
+#include <QDBusConnection>
+#include <QDBusMessage>
+#include <QDBusObjectPath>
+#include <QStringList>
+#include <QUrl>
+
+#include <algorithm>
+#include <cmath>
+
+namespace {
+
+const QString kServiceName = QStringLiteral("org.mpris.MediaPlayer2.shriek");
+const QString kObjectPath = QStringLiteral("/org/mpris/MediaPlayer2");
+const QString kPlayerInterface = QStringLiteral("org.mpris.MediaPlayer2.Player");
+
+QString noTrackId()
+{
+    return QStringLiteral("/org/mpris/MediaPlayer2/TrackList/NoTrack");
+}
+
+}
+
+class MprisRootAdaptor final : public QDBusAbstractAdaptor
+{
+    Q_OBJECT
+    Q_CLASSINFO("D-Bus Interface", "org.mpris.MediaPlayer2")
+
+    Q_PROPERTY(bool CanQuit READ canQuit)
+    Q_PROPERTY(bool CanRaise READ canRaise)
+    Q_PROPERTY(bool HasTrackList READ hasTrackList)
+    Q_PROPERTY(QString Identity READ identity)
+    Q_PROPERTY(QString DesktopEntry READ desktopEntry)
+    Q_PROPERTY(QStringList SupportedUriSchemes READ supportedUriSchemes)
+    Q_PROPERTY(QStringList SupportedMimeTypes READ supportedMimeTypes)
+
+public:
+    explicit MprisRootAdaptor(MprisService *service)
+        : QDBusAbstractAdaptor(service)
+        , m_service(service)
+    {
+    }
+
+    bool canQuit() const { return true; }
+    bool canRaise() const { return true; }
+    bool hasTrackList() const { return false; }
+    QString identity() const { return QStringLiteral("Shriek"); }
+    QString desktopEntry() const { return QStringLiteral("shriek"); }
+
+    QStringList supportedUriSchemes() const
+    {
+        return {QStringLiteral("file")};
+    }
+
+    QStringList supportedMimeTypes() const
+    {
+        return {
+            QStringLiteral("audio/mpeg"),
+            QStringLiteral("audio/flac"),
+            QStringLiteral("audio/ogg"),
+            QStringLiteral("audio/opus"),
+            QStringLiteral("audio/mp4"),
+            QStringLiteral("audio/wav"),
+            QStringLiteral("audio/aac")
+        };
+    }
+
+public slots:
+    void Raise()
+    {
+        emit m_service->raiseRequested();
+    }
+
+    void Quit()
+    {
+        emit m_service->quitRequested();
+    }
+
+private:
+    MprisService *m_service = nullptr;
+};
+
+class MprisPlayerAdaptor final : public QDBusAbstractAdaptor
+{
+    Q_OBJECT
+    Q_CLASSINFO("D-Bus Interface", "org.mpris.MediaPlayer2.Player")
+
+    Q_PROPERTY(QString PlaybackStatus READ playbackStatus)
+    Q_PROPERTY(QString LoopStatus READ loopStatus WRITE setLoopStatus)
+    Q_PROPERTY(double Rate READ rate WRITE setRate)
+    Q_PROPERTY(bool Shuffle READ shuffle WRITE setShuffle)
+    Q_PROPERTY(QVariantMap Metadata READ metadata)
+    Q_PROPERTY(double Volume READ volume WRITE setVolume)
+    Q_PROPERTY(qlonglong Position READ position)
+    Q_PROPERTY(double MinimumRate READ minimumRate)
+    Q_PROPERTY(double MaximumRate READ maximumRate)
+    Q_PROPERTY(bool CanGoNext READ canGoNext)
+    Q_PROPERTY(bool CanGoPrevious READ canGoPrevious)
+    Q_PROPERTY(bool CanPlay READ canPlay)
+    Q_PROPERTY(bool CanPause READ canPause)
+    Q_PROPERTY(bool CanSeek READ canSeek)
+    Q_PROPERTY(bool CanControl READ canControl)
+
+public:
+    explicit MprisPlayerAdaptor(MprisService *service)
+        : QDBusAbstractAdaptor(service)
+        , m_service(service)
+    {
+    }
+
+    QString playbackStatus() const { return m_service->m_playbackStatus; }
+
+    QString loopStatus() const
+    {
+        return m_service->m_repeat ? QStringLiteral("Playlist") : QStringLiteral("None");
+    }
+
+    void setLoopStatus(const QString &value)
+    {
+        emit m_service->repeatRequested(value != QStringLiteral("None"));
+    }
+
+    double rate() const { return 1.0; }
+    void setRate(double) {}
+
+    bool shuffle() const { return m_service->m_shuffle; }
+
+    void setShuffle(bool value)
+    {
+        emit m_service->shuffleRequested(value);
+    }
+
+    QVariantMap metadata() const { return m_service->m_metadata; }
+    double volume() const { return m_service->m_volume; }
+
+    void setVolume(double value)
+    {
+        const double clamped = std::clamp(value, 0.0, 1.0);
+        emit m_service->volumeRequested(qRound(clamped * 100.0));
+    }
+
+    qlonglong position() const { return m_service->m_positionUs; }
+    double minimumRate() const { return 1.0; }
+    double maximumRate() const { return 1.0; }
+    bool canGoNext() const { return true; }
+    bool canGoPrevious() const { return true; }
+    bool canPlay() const { return true; }
+    bool canPause() const { return true; }
+    bool canSeek() const { return true; }
+    bool canControl() const { return true; }
+
+public slots:
+    void Next()
+    {
+        emit m_service->nextRequested();
+    }
+
+    void Previous()
+    {
+        emit m_service->previousRequested();
+    }
+
+    void Pause()
+    {
+        emit m_service->pauseRequested();
+    }
+
+    void PlayPause()
+    {
+        emit m_service->playPauseRequested();
+    }
+
+    void Stop()
+    {
+        emit m_service->stopRequested();
+    }
+
+    void Play()
+    {
+        emit m_service->playRequested();
+    }
+
+    void Seek(qlonglong offsetUs)
+    {
+        emit m_service->seekRequested(offsetUs / 1'000'000.0);
+    }
+
+    void SetPosition(const QDBusObjectPath &, qlonglong positionUs)
+    {
+        emit m_service->setPositionRequested(std::max<qlonglong>(0, positionUs) / 1'000'000.0);
+    }
+
+    void OpenUri(const QString &) {}
+
+signals:
+    void Seeked(qlonglong positionUs);
+
+private:
+    MprisService *m_service = nullptr;
+};
+
+MprisService::MprisService(QObject *parent)
+    : QObject(parent)
+{
+    new MprisRootAdaptor(this);
+    m_playerAdaptor = new MprisPlayerAdaptor(this);
+    m_metadata.insert(QStringLiteral("mpris:trackid"),
+                      QVariant::fromValue(QDBusObjectPath(noTrackId())));
+}
+
+MprisService::~MprisService()
+{
+    if (!m_registered)
+        return;
+    QDBusConnection bus = QDBusConnection::sessionBus();
+    bus.unregisterObject(kObjectPath);
+    bus.unregisterService(kServiceName);
+    m_registered = false;
+}
+
+bool MprisService::registerOnSessionBus()
+{
+    if (m_registered)
+        return true;
+
+    QDBusConnection bus = QDBusConnection::sessionBus();
+    if (!bus.isConnected()) {
+        qWarning("MPRIS: session bus is not connected");
+        return false;
+    }
+
+    if (!bus.registerService(kServiceName)) {
+        qWarning("MPRIS: failed to register service %s", qPrintable(kServiceName));
+        return false;
+    }
+
+    if (!bus.registerObject(kObjectPath, this)) {
+        qWarning("MPRIS: failed to register object %s", qPrintable(kObjectPath));
+        bus.unregisterService(kServiceName);
+        return false;
+    }
+
+    m_registered = true;
+    return true;
+}
+
+void MprisService::setPlaybackState(AudioPlayer::PlaybackState state)
+{
+    QString status = QStringLiteral("Stopped");
+    if (state == AudioPlayer::PlaybackState::Playing)
+        status = QStringLiteral("Playing");
+    else if (state == AudioPlayer::PlaybackState::Paused)
+        status = QStringLiteral("Paused");
+
+    if (status == m_playbackStatus)
+        return;
+    m_playbackStatus = status;
+    emitPropertiesChanged(kPlayerInterface,
+                          {{QStringLiteral("PlaybackStatus"), m_playbackStatus}});
+}
+
+void MprisService::setTrack(const Track *track, const QString &fallbackLabel, const QString &artUrl)
+{
+    QVariantMap metadata;
+    if (!track && fallbackLabel.isEmpty()) {
+        metadata.insert(QStringLiteral("mpris:trackid"),
+                        QVariant::fromValue(QDBusObjectPath(noTrackId())));
+    } else if (!track) {
+        metadata.insert(QStringLiteral("mpris:trackid"),
+                        QVariant::fromValue(QDBusObjectPath(
+                            QStringLiteral("/org/shriek/track/0"))));
+        metadata.insert(QStringLiteral("xesam:title"), fallbackLabel);
+    } else {
+        metadata.insert(QStringLiteral("mpris:trackid"),
+                        QVariant::fromValue(QDBusObjectPath(
+                            QStringLiteral("/org/shriek/track/%1").arg(track->id))));
+        metadata.insert(QStringLiteral("mpris:length"),
+                        static_cast<qlonglong>(std::max(0, track->durationSec)) * 1'000'000LL);
+        metadata.insert(QStringLiteral("xesam:title"),
+                        track->title.isEmpty() ? track->fileName : track->title);
+
+        const QString artist = !track->artist.isEmpty() ? track->artist : track->albumArtist;
+        if (!artist.isEmpty())
+            metadata.insert(QStringLiteral("xesam:artist"), QStringList{artist});
+        if (!track->album.isEmpty())
+            metadata.insert(QStringLiteral("xesam:album"), track->album);
+        metadata.insert(QStringLiteral("xesam:url"),
+                        QUrl::fromLocalFile(track->path).toString());
+        if (!artUrl.isEmpty())
+            metadata.insert(QStringLiteral("mpris:artUrl"), artUrl);
+    }
+
+    m_metadata = metadata;
+    emitPropertiesChanged(kPlayerInterface,
+                          {{QStringLiteral("Metadata"), m_metadata}});
+}
+
+void MprisService::setPositionSeconds(double seconds)
+{
+    if (!std::isfinite(seconds) || seconds < 0.0)
+        seconds = 0.0;
+    m_positionUs = static_cast<qlonglong>(seconds * 1'000'000.0);
+}
+
+void MprisService::notifySeeked(double seconds)
+{
+    setPositionSeconds(seconds);
+    if (m_playerAdaptor)
+        emit m_playerAdaptor->Seeked(m_positionUs);
+}
+
+void MprisService::setVolume(int volume0to100)
+{
+    const double vol = std::clamp(volume0to100, 0, 100) / 100.0;
+    if (qFuzzyCompare(vol + 1.0, m_volume + 1.0))
+        return;
+    m_volume = vol;
+    emitPropertiesChanged(kPlayerInterface,
+                          {{QStringLiteral("Volume"), m_volume}});
+}
+
+void MprisService::setShuffle(bool enabled)
+{
+    if (m_shuffle == enabled)
+        return;
+    m_shuffle = enabled;
+    emitPropertiesChanged(kPlayerInterface,
+                          {{QStringLiteral("Shuffle"), m_shuffle}});
+}
+
+void MprisService::setRepeat(bool enabled)
+{
+    if (m_repeat == enabled)
+        return;
+    m_repeat = enabled;
+    emitPropertiesChanged(kPlayerInterface,
+                          {{QStringLiteral("LoopStatus"),
+                            m_repeat ? QStringLiteral("Playlist") : QStringLiteral("None")}});
+}
+
+void MprisService::emitPropertiesChanged(const QString &interfaceName, const QVariantMap &changed)
+{
+    QDBusMessage msg = QDBusMessage::createSignal(
+        kObjectPath,
+        QStringLiteral("org.freedesktop.DBus.Properties"),
+        QStringLiteral("PropertiesChanged"));
+    msg << interfaceName << changed << QStringList();
+    QDBusConnection::sessionBus().send(msg);
+}
+
+#include "MprisService.moc"

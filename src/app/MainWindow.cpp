@@ -29,6 +29,7 @@
 #include <QVBoxLayout>
 #include <QWidget>
 
+#include <algorithm>
 #include <array>
 
 #include <taglib/fileref.h>
@@ -36,6 +37,7 @@
 
 #include "app/Theme.h"
 #include "audio/AudioPlayer.h"
+#include "desktop/MprisService.h"
 #include "library/CoverCache.h"
 #include "library/LibraryScanner.h"
 #include "ui/AlbumTrackDelegate.h"
@@ -329,6 +331,53 @@ MainWindow::MainWindow(QWidget *parent)
     m_transportBar = new TransportBar(m_player, central);
     layout->addWidget(m_transportBar);
 
+    m_mpris = new MprisService(this);
+    connect(m_mpris, &MprisService::raiseRequested, this, [this]() {
+        showNormal();
+        raise();
+        activateWindow();
+    });
+    connect(m_mpris, &MprisService::quitRequested, this, &QWidget::close);
+    connect(m_mpris, &MprisService::playRequested, m_player, &AudioPlayer::play);
+    connect(m_mpris, &MprisService::pauseRequested, m_player, &AudioPlayer::pause);
+    connect(m_mpris, &MprisService::playPauseRequested, m_player, &AudioPlayer::togglePlayPause);
+    connect(m_mpris, &MprisService::stopRequested, m_player, &AudioPlayer::stop);
+    connect(m_mpris, &MprisService::nextRequested, this, [this]() {
+        if (auto next = m_queue.advanceNext())
+            playTrack(*next);
+    });
+    connect(m_mpris, &MprisService::previousRequested, this, [this]() {
+        if (m_player->positionSeconds() > 3.0) {
+            m_player->seekSeconds(0.0);
+        } else if (auto prev = m_queue.stepPrevious()) {
+            playTrack(*prev);
+        }
+    });
+    connect(m_mpris, &MprisService::seekRequested, this, [this](double offset) {
+        const double target = std::max(0.0, m_player->positionSeconds() + offset);
+        m_player->seekSeconds(target);
+        m_mpris->notifySeeked(target);
+    });
+    connect(m_mpris, &MprisService::setPositionRequested, this, [this](double position) {
+        m_player->seekSeconds(position);
+        m_mpris->notifySeeked(position);
+    });
+    connect(m_mpris, &MprisService::volumeRequested, m_player, &AudioPlayer::setVolume);
+    connect(m_mpris, &MprisService::shuffleRequested, this, [this](bool enabled) {
+        m_transportBar->setShuffleChecked(enabled);
+        m_queue.setShuffle(enabled);
+        m_settings.setShuffle(enabled);
+        syncNextQueuedFile();
+        m_mpris->setShuffle(enabled);
+    });
+    connect(m_mpris, &MprisService::repeatRequested, this, [this](bool enabled) {
+        m_transportBar->setRepeatChecked(enabled);
+        m_queue.setRepeat(enabled);
+        m_settings.setRepeat(enabled);
+        syncNextQueuedFile();
+        m_mpris->setRepeat(enabled);
+    });
+
     setCentralWidget(central);
 
     m_scanProgress = new QProgressBar(this);
@@ -509,13 +558,18 @@ MainWindow::MainWindow(QWidget *parent)
             });
     connect(m_player, &AudioPlayer::stateChanged, this,
             [this](AudioPlayer::PlaybackState state) {
+                m_mpris->setPlaybackState(state);
                 if (state == AudioPlayer::PlaybackState::Stopped) {
                     m_trackDelegate->setPlayingTrackId(-1);
                     m_playlistModel->setPlayingTrackId(-1);
                     if (m_tracksView)
                         m_tracksView->viewport()->update();
+                    m_mpris->setTrack(nullptr, QString(), QString());
                 }
             });
+    connect(m_player, &AudioPlayer::positionChanged, this, [this](double seconds) {
+        m_mpris->setPositionSeconds(seconds);
+    });
     connect(m_player, &AudioPlayer::errorOccurred, this, [this](const QString &message) {
         statusBar()->showMessage(message);
     });
@@ -554,11 +608,13 @@ MainWindow::MainWindow(QWidget *parent)
         m_queue.setShuffle(enabled);
         m_settings.setShuffle(enabled);
         syncNextQueuedFile();
+        m_mpris->setShuffle(enabled);
     });
     connect(m_transportBar, &TransportBar::repeatToggled, this, [this](bool enabled) {
         m_queue.setRepeat(enabled);
         m_settings.setRepeat(enabled);
         syncNextQueuedFile();
+        m_mpris->setRepeat(enabled);
     });
     connect(m_transportBar, &TransportBar::equalizerClicked, this, [this]() {
         EqualizerDialog dialog(m_settings.isEqualizerEnabled(),
@@ -631,7 +687,13 @@ MainWindow::MainWindow(QWidget *parent)
     m_transportBar->setRepeatChecked(m_settings.isRepeat());
     connect(m_player, &AudioPlayer::volumeChanged, this, [this](int volume) {
         m_settings.setVolume(volume);
+        m_mpris->setVolume(volume);
     });
+    m_mpris->setVolume(m_settings.volume());
+    m_mpris->setShuffle(m_settings.isShuffle());
+    m_mpris->setRepeat(m_settings.isRepeat());
+    m_mpris->setPlaybackState(AudioPlayer::PlaybackState::Stopped);
+    m_mpris->registerOnSessionBus();
     connect(m_player, &AudioPlayer::mutedChanged, this, [this](bool muted) {
         m_settings.setMuted(muted);
     });
@@ -1114,12 +1176,16 @@ void MainWindow::loadFile(const QString &filePath, qint64 trackId)
         m_playlistModel->setPlayingTrackId(trackId);
     if (m_tracksView)
         m_tracksView->viewport()->update();
+    if (trackId < 0)
+        m_mpris->setTrack(nullptr, label, QString());
     m_player->loadFile(filePath);
 }
 
 void MainWindow::playTrack(const Track &track)
 {
     loadFile(track.path, track.id);
+    const QString artUrl = CoverCache::resolveArtUrlForTrack(track.dirPath, track.path);
+    m_mpris->setTrack(&track, formatTrackLabel(track.path), artUrl);
     syncNextQueuedFile();
 }
 
@@ -1134,4 +1200,6 @@ void MainWindow::updateActiveTrackUi(const Track &track)
         m_playlistModel->setPlayingTrackId(track.id);
     if (m_tracksView)
         m_tracksView->viewport()->update();
+    const QString artUrl = CoverCache::resolveArtUrlForTrack(track.dirPath, track.path);
+    m_mpris->setTrack(&track, label, artUrl);
 }

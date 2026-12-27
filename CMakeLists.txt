@@ -5,7 +5,7 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-find_package(Qt6 6.5 REQUIRED COMPONENTS Core Gui Widgets)
+find_package(Qt6 6.5 REQUIRED COMPONENTS Core Gui Widgets DBus)
 find_package(PkgConfig REQUIRED)
 
 pkg_check_modules(MPV REQUIRED IMPORTED_TARGET mpv)
@@ -24,6 +24,8 @@ qt_add_executable(shriek
     src/app/Settings.cpp
     src/app/Theme.h
     src/app/Theme.cpp
+    src/desktop/MprisService.h
+    src/desktop/MprisService.cpp
     src/audio/AudioPlayer.h
     src/audio/AudioPlayer.cpp
     src/audio/PlaybackQueue.h
@@ -60,6 +62,7 @@ target_link_libraries(shriek
         Qt6::Core
         Qt6::Gui
         Qt6::Widgets
+        Qt6::DBus
         PkgConfig::MPV
         PkgConfig::TAGLIB
         PkgConfig::SQLITE3

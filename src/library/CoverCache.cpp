@@ -5,6 +5,8 @@
 #include <QFileInfo>
 #include <QImage>
 #include <QMetaObject>
+#include <QStandardPaths>
+#include <QUrl>
 
 #include <algorithm>
 
@@ -182,6 +184,52 @@ CoverCache::~CoverCache()
 QString CoverCache::makeKey(const QString &dirPath, const QString &sampleTrackPath)
 {
     return dirPath + QLatin1Char('\n') + sampleTrackPath;
+}
+
+QString CoverCache::resolveArtUrlForTrack(const QString &dirPath, const QString &trackPath)
+{
+    const QFileInfoList images = collectImageFiles(dirPath);
+
+    for (const QFileInfo &info : images) {
+        const QString base = info.completeBaseName().toLower();
+        if (base.contains(QStringLiteral("front")) || base.contains(QStringLiteral("cover"))) {
+            if (!loadImageFile(info.absoluteFilePath()).isNull())
+                return QUrl::fromLocalFile(info.absoluteFilePath()).toString();
+        }
+    }
+
+    const QImage embedded = loadEmbeddedImage(trackPath);
+    if (!embedded.isNull()) {
+        const QString cacheDir = QStandardPaths::writableLocation(QStandardPaths::GenericCacheLocation)
+            + QStringLiteral("/shriek");
+        if (QDir().mkpath(cacheDir)) {
+            QDir cache(cacheDir);
+            const QStringList stale = cache.entryList(
+                {QStringLiteral("mpris_cover_*")}, QDir::Files);
+            for (const QString &name : stale)
+                cache.remove(name);
+            const QString savedPath = cacheDir
+                + QStringLiteral("/mpris_cover_%1.png")
+                      .arg(static_cast<qulonglong>(qHash(trackPath)), 0, 16);
+            if (embedded.save(savedPath, "PNG"))
+                return QUrl::fromLocalFile(savedPath).toString();
+        }
+    }
+
+    for (const QFileInfo &info : images) {
+        if (info.completeBaseName().compare(QStringLiteral("folder"), Qt::CaseInsensitive) == 0) {
+            if (!loadImageFile(info.absoluteFilePath()).isNull())
+                return QUrl::fromLocalFile(info.absoluteFilePath()).toString();
+        }
+    }
+
+    if (!images.isEmpty()) {
+        const QFileInfo &first = images.first();
+        if (!loadImageFile(first.absoluteFilePath()).isNull())
+            return QUrl::fromLocalFile(first.absoluteFilePath()).toString();
+    }
+
+    return QString();
 }
 
 QPixmap CoverCache::lookupOrRequest(const QString &dirPath, const QString &sampleTrackPath)

@@ -26,6 +26,7 @@ public:
     void clear();
 
     static QString makeKey(const QString &dirPath, const QString &sampleTrackPath);
+    static QString resolveArtUrlForTrack(const QString &dirPath, const QString &trackPath);
 
 signals:
     void coverReady(const QString &key);
