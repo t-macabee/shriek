@@ -185,15 +185,15 @@ QMainWindow {
 #transportBar QPushButton:checked {
     background: rgba(224, 108, 78, 36);
 }
-#playPauseButton {
+#transportBar #playPauseButton {
     background: #e06c4e;
     border: none;
     border-radius: 20px;
 }
-#playPauseButton:hover {
+#transportBar #playPauseButton:hover {
     background: #ec7b5d;
 }
-#playPauseButton:pressed {
+#transportBar #playPauseButton:pressed {
     background: #cf5d40;
 }
 #timeLabel {

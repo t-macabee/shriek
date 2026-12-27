@@ -4,6 +4,7 @@
 #include <QHBoxLayout>
 #include <QIcon>
 #include <QLabel>
+#include <QMouseEvent>
 #include <QPainter>
 #include <QPen>
 #include <QPixmap>
@@ -13,9 +14,66 @@
 #include <QSlider>
 #include <QVBoxLayout>
 
+#include <algorithm>
 #include <cmath>
 
 namespace {
+
+class JumpSlider final : public QSlider
+{
+public:
+    explicit JumpSlider(Qt::Orientation orientation, QWidget *parent = nullptr)
+        : QSlider(orientation, parent)
+    {
+        setCursor(Qt::PointingHandCursor);
+    }
+
+protected:
+    void mousePressEvent(QMouseEvent *event) override
+    {
+        if (event->button() == Qt::LeftButton) {
+            setSliderDown(true);
+            const int target = valueForX(event->position().x());
+            setValue(target);
+            emit sliderMoved(target);
+            event->accept();
+            return;
+        }
+        QSlider::mousePressEvent(event);
+    }
+
+    void mouseMoveEvent(QMouseEvent *event) override
+    {
+        if (isSliderDown()) {
+            const int target = valueForX(event->position().x());
+            setValue(target);
+            emit sliderMoved(target);
+            event->accept();
+            return;
+        }
+        QSlider::mouseMoveEvent(event);
+    }
+
+    void mouseReleaseEvent(QMouseEvent *event) override
+    {
+        if (event->button() == Qt::LeftButton && isSliderDown()) {
+            setSliderDown(false);
+            event->accept();
+            return;
+        }
+        QSlider::mouseReleaseEvent(event);
+    }
+
+private:
+    int valueForX(qreal x) const
+    {
+        constexpr qreal kHandleRadius = 7.0;
+        const qreal usable = std::max(1.0, width() - 2.0 * kHandleRadius);
+        const qreal t = std::clamp((x - kHandleRadius) / usable, 0.0, 1.0);
+        const int raw = static_cast<int>(std::lround(minimum() + t * (maximum() - minimum())));
+        return std::clamp(raw, minimum(), maximum());
+    }
+};
 
 enum class IconKind {
     Play,
@@ -169,11 +227,11 @@ TransportBar::TransportBar(AudioPlayer *player, QWidget *parent)
     setObjectName(QStringLiteral("transportBar"));
     setAttribute(Qt::WA_StyledBackground, true);
 
-    m_seekSlider = new QSlider(Qt::Horizontal, this);
+    m_seekSlider = new JumpSlider(Qt::Horizontal, this);
     m_seekSlider->setObjectName(QStringLiteral("seekSlider"));
     m_seekSlider->setRange(0, 1000);
     m_seekSlider->setEnabled(false);
-    m_seekSlider->setFixedHeight(14);
+    m_seekSlider->setFixedHeight(18);
 
     m_eqButton = new QPushButton(this);
     m_eqButton->setFixedSize(28, 28);
@@ -239,7 +297,7 @@ TransportBar::TransportBar(AudioPlayer *player, QWidget *parent)
     m_muteButton->setToolTip(tr("Mute"));
     m_muteButton->setAccessibleName(tr("Mute"));
 
-    m_volumeSlider = new QSlider(Qt::Horizontal, this);
+    m_volumeSlider = new JumpSlider(Qt::Horizontal, this);
     m_volumeSlider->setObjectName(QStringLiteral("volumeSlider"));
     m_volumeSlider->setRange(0, 100);
     m_volumeSlider->setFixedWidth(110);
