@@ -54,6 +54,7 @@ private:
     void reloadLibraryView();
     void reloadPlaylists(std::optional<qint64> selectPlaylistId = std::nullopt);
     void updateLibraryActions(bool forceIdle = false);
+    void updateStatusBarVisibility(bool hasMessage);
     void createPlaylistInteractive(std::optional<Track> trackToAdd = std::nullopt,
                                    bool selectCreated = true);
     void renamePlaylistInteractive(qint64 playlistId);

@@ -7,11 +7,11 @@ namespace {
 
 const char *const kStyleSheet = R"QSS(
 QMainWindow {
-    background: #252525;
+    background: #202020;
 }
 #topBar {
-    background: #252525;
-    border-bottom: 1px solid #1b1b1b;
+    background: #202020;
+    border-bottom: 1px solid #171717;
 }
 #topMenuButton {
     background: transparent;
@@ -21,27 +21,27 @@ QMainWindow {
     padding: 0px 10px;
 }
 #topMenuButton:hover {
-    background: #383838;
+    background: #303030;
 }
 #topMenuButton:pressed {
-    background: #3f3f3f;
+    background: #383838;
 }
 #topMenuButton::menu-indicator {
     image: none;
     width: 0px;
 }
 #statsLabel {
-    color: #c8c8c8;
+    color: #b5b5b5;
     padding-right: 10px;
 }
 #searchScopeButton {
     background: transparent;
     border: none;
-    color: #d0d0d0;
+    color: #d4d4d4;
     padding: 0px 6px;
 }
 #searchScopeButton:hover {
-    background: #383838;
+    background: #303030;
 }
 #searchScopeButton::menu-indicator {
     image: none;
@@ -50,17 +50,17 @@ QMainWindow {
 #searchInput {
     background: transparent;
     border: none;
-    border-bottom: 1px solid #444444;
-    color: #e0e0e0;
+    border-bottom: 1px solid #454545;
+    color: #e2e2e2;
     selection-background-color: #555555;
-    padding: 2px 4px;
+    padding: 0px 4px;
 }
 #searchInput:focus {
-    border-bottom: 1px solid #999999;
+    border-bottom: 1px solid #9a9a9a;
 }
 #sidebarView {
-    background: #2b2b2b;
-    color: #d8d8d8;
+    background: #252525;
+    color: #d6d6d6;
     border: none;
     outline: none;
     show-decoration-selected: 1;
@@ -70,112 +70,73 @@ QMainWindow {
     border: none;
 }
 #sidebarView::item:hover {
-    background: #353535;
+    background: #303030;
 }
 #sidebarView::item:selected {
-    background: #3f3f3f;
-    color: #ffffff;
-}
-#sidebarView QScrollBar:vertical {
-    background: #2b2b2b;
-    width: 8px;
-    margin: 0px;
-    border: none;
-}
-#sidebarView QScrollBar::handle:vertical {
-    background: #555555;
-    min-height: 24px;
-    border: none;
-}
-#sidebarView QScrollBar::handle:vertical:hover {
-    background: #6f6f6f;
-}
-#sidebarView QScrollBar::add-line:vertical,
-#sidebarView QScrollBar::sub-line:vertical {
-    height: 0px;
-    border: none;
-    background: none;
-}
-#sidebarView QScrollBar::add-page:vertical,
-#sidebarView QScrollBar::sub-page:vertical {
-    background: none;
+    background: #383838;
+    color: #f0f0f0;
 }
 #mainSplitter::handle {
-    background: #1b1b1b;
+    background: #171717;
 }
-#trackListView {
-    background: #ffffff;
-    border: none;
-    outline: none;
-}
-#trackListView QScrollBar:vertical {
-    background: #f0f0f0;
-    width: 10px;
-    margin: 0px;
-    border: none;
-}
-#trackListView QScrollBar::handle:vertical {
-    background: #707070;
-    min-height: 24px;
-    border: none;
-}
-#trackListView QScrollBar::handle:vertical:hover {
-    background: #555555;
-}
-#trackListView QScrollBar::add-line:vertical,
-#trackListView QScrollBar::sub-line:vertical {
-    height: 0px;
-    border: none;
-    background: none;
-}
-#trackListView QScrollBar::add-page:vertical,
-#trackListView QScrollBar::sub-page:vertical {
-    background: none;
-}
-#playlistView {
-    background: #ffffff;
-    color: #222222;
+#trackListView, #playlistView {
+    background: #2c2c2c;
+    color: #e2e2e2;
     border: none;
     outline: none;
 }
 #playlistView::item {
     padding: 0px 14px;
-    border-bottom: 1px solid #f0f0f0;
+    border-bottom: 1px solid #363636;
 }
 #playlistView::item:hover {
-    background: #f3f3f3;
+    background: #343434;
 }
 #playlistView::item:selected {
-    background: #e6e6e6;
-    color: #222222;
+    background: #3f3f3f;
+    color: #f2f2f2;
 }
+#sidebarView QScrollBar:vertical,
+#trackListView QScrollBar:vertical,
 #playlistView QScrollBar:vertical {
-    background: #f0f0f0;
-    width: 10px;
+    background: #252525;
+    width: 8px;
     margin: 0px;
     border: none;
 }
+#sidebarView QScrollBar::handle:vertical,
+#trackListView QScrollBar::handle:vertical,
 #playlistView QScrollBar::handle:vertical {
-    background: #707070;
+    background: #525252;
     min-height: 24px;
     border: none;
 }
+#sidebarView QScrollBar::handle:vertical:hover,
+#trackListView QScrollBar::handle:vertical:hover,
 #playlistView QScrollBar::handle:vertical:hover {
-    background: #555555;
+    background: #6b6b6b;
 }
+#sidebarView QScrollBar::add-line:vertical,
+#sidebarView QScrollBar::sub-line:vertical,
+#trackListView QScrollBar::add-line:vertical,
+#trackListView QScrollBar::sub-line:vertical,
 #playlistView QScrollBar::add-line:vertical,
 #playlistView QScrollBar::sub-line:vertical {
     height: 0px;
     border: none;
     background: none;
 }
+#sidebarView QScrollBar::add-page:vertical,
+#sidebarView QScrollBar::sub-page:vertical,
+#trackListView QScrollBar::add-page:vertical,
+#trackListView QScrollBar::sub-page:vertical,
 #playlistView QScrollBar::add-page:vertical,
 #playlistView QScrollBar::sub-page:vertical {
     background: none;
 }
 #transportBar {
-    background: #252525;
-    border-top: 1px solid #1b1b1b;
+    background: #202020;
+    border-top: 1px solid #171717;
 }
 #transportBar QPushButton {
     background: transparent;
@@ -183,47 +144,32 @@ QMainWindow {
     border-radius: 3px;
 }
 #transportBar QPushButton:hover {
-    background: #383838;
+    background: #303030;
 }
 #transportBar QPushButton:pressed {
-    background: #3f3f3f;
-}
-#transportBar QPushButton:checked {
     background: #383838;
 }
+#transportBar QPushButton:checked {
+    background: #303030;
+}
 #transportBar QLabel {
-    color: #c8c8c8;
+    color: #b5b5b5;
 }
-#seekSlider::groove:horizontal {
-    height: 3px;
-    background: #555555;
-    border: none;
-}
-#seekSlider::sub-page:horizontal {
-    background: #e0e0e0;
-}
-#seekSlider::add-page:horizontal {
-    background: #555555;
-}
-#seekSlider::handle:horizontal {
-    width: 10px;
-    height: 10px;
-    margin: -4px 0;
-    border-radius: 5px;
-    background: #ffffff;
-    border: none;
-}
+#seekSlider::groove:horizontal,
 #volumeSlider::groove:horizontal {
     height: 3px;
-    background: #555555;
+    background: #4a4a4a;
     border: none;
 }
+#seekSlider::sub-page:horizontal,
 #volumeSlider::sub-page:horizontal {
-    background: #e0e0e0;
+    background: #d8d8d8;
 }
+#seekSlider::add-page:horizontal,
 #volumeSlider::add-page:horizontal {
-    background: #555555;
+    background: #4a4a4a;
 }
+#seekSlider::handle:horizontal,
 #volumeSlider::handle:horizontal {
     width: 10px;
     height: 10px;
@@ -233,9 +179,9 @@ QMainWindow {
     border: none;
 }
 QMenu {
-    background: #2b2b2b;
+    background: #282828;
     color: #e0e0e0;
-    border: 1px solid #1b1b1b;
+    border: 1px solid #171717;
     padding: 4px 0px;
 }
 QMenu::item {
@@ -243,24 +189,24 @@ QMenu::item {
     background: transparent;
 }
 QMenu::item:selected {
-    background: #3d3d3d;
+    background: #383838;
 }
 QMenu::separator {
     height: 1px;
-    background: #1b1b1b;
+    background: #171717;
     margin: 4px 8px;
 }
 QStatusBar {
     background: #202020;
     color: #b5b5b5;
-    border-top: 1px solid #1b1b1b;
+    border-top: 1px solid #171717;
 }
 QStatusBar::item {
     border: none;
 }
 QProgressBar {
     max-height: 12px;
-    background: #333333;
+    background: #303030;
     border: none;
     color: #e0e0e0;
     text-align: center;

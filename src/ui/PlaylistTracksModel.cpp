@@ -62,7 +62,8 @@ QVariant PlaylistTracksModel::data(const QModelIndex &index, int role) const
         return font;
     }
     case Qt::ForegroundRole:
-        return QColor(QStringLiteral("#222222"));
+        return QColor(track.id == m_playingTrackId ? QStringLiteral("#f2f2f2")
+                                                   : QStringLiteral("#e2e2e2"));
     case Qt::SizeHintRole:
         return QSize(0, 30);
     default:
@@ -150,7 +151,7 @@ void PlaylistTracksModel::setPlayingTrackId(qint64 trackId)
         return;
     m_playingTrackId = trackId;
     if (!m_tracks.isEmpty()) {
-        emit dataChanged(index(0), index(m_tracks.size() - 1), {Qt::FontRole});
+        emit dataChanged(index(0), index(m_tracks.size() - 1), {Qt::FontRole, Qt::ForegroundRole});
     }
 }
 

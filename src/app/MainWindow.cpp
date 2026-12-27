@@ -8,6 +8,7 @@
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QHBoxLayout>
+#include <QIcon>
 #include <QInputDialog>
 #include <QKeySequence>
 #include <QLabel>
@@ -15,6 +16,9 @@
 #include <QListView>
 #include <QMenu>
 #include <QMessageBox>
+#include <QPainter>
+#include <QPen>
+#include <QPixmap>
 #include <QProgressBar>
 #include <QShortcut>
 #include <QSplitter>
@@ -40,6 +44,26 @@
 #include "ui/TransportBar.h"
 
 namespace {
+
+QIcon makeSearchIcon(int logicalSize = 14)
+{
+    const int scale = 2;
+    QPixmap pixmap(logicalSize * scale, logicalSize * scale);
+    pixmap.setDevicePixelRatio(scale);
+    pixmap.fill(Qt::transparent);
+
+    QPainter painter(&pixmap);
+    painter.setRenderHint(QPainter::Antialiasing, true);
+    const qreal s = logicalSize;
+    painter.setPen(QPen(QColor(QStringLiteral("#c0c0c0")), 1.4, Qt::SolidLine, Qt::RoundCap));
+    painter.setBrush(Qt::NoBrush);
+    const qreal radius = s * 0.30;
+    const QPointF center(s * 0.42, s * 0.42);
+    painter.drawEllipse(center, radius, radius);
+    painter.drawLine(QPointF(s * 0.65, s * 0.65), QPointF(s * 0.86, s * 0.86));
+    painter.end();
+    return QIcon(pixmap);
+}
 
 QString formatTrackLabel(const QString &filePath)
 {
@@ -171,11 +195,15 @@ MainWindow::MainWindow(QWidget *parent)
     menuButton->setMenu(m_mainMenu);
     menuButton->setToolTip(tr("Menu"));
     menuButton->setAccessibleName(tr("Menu"));
-    topLayout->addWidget(menuButton);
+    topLayout->addWidget(menuButton, 0, Qt::AlignVCenter);
 
     m_searchScopeButton = new QToolButton(topBar);
     m_searchScopeButton->setObjectName(QStringLiteral("searchScopeButton"));
     m_searchScopeButton->setPopupMode(QToolButton::InstantPopup);
+    m_searchScopeButton->setIcon(makeSearchIcon(13));
+    m_searchScopeButton->setIconSize(QSize(13, 13));
+    m_searchScopeButton->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    m_searchScopeButton->setFixedHeight(26);
     m_searchScopeButton->setToolTip(tr("Search scope"));
     auto *scopeMenu = new QMenu(m_searchScopeButton);
     m_searchScopeButton->setMenu(scopeMenu);
@@ -194,19 +222,21 @@ MainWindow::MainWindow(QWidget *parent)
         scopeGroup->addAction(action);
         connect(action, &QAction::triggered, this, [this, scope]() {
             m_searchScope = scope;
-            m_searchScopeButton->setText(QStringLiteral("\u2315 %1 \u25BE").arg(scope));
+            m_searchScopeButton->setText(QStringLiteral("%1 \u25BE").arg(scope));
             m_searchTimer->stop();
             applyCurrentView();
         });
     }
-    m_searchScopeButton->setText(QStringLiteral("\u2315 %1 \u25BE").arg(m_searchScope));
-    topLayout->addWidget(m_searchScopeButton);
+    m_searchScopeButton->setText(QStringLiteral("%1 \u25BE").arg(m_searchScope));
+    topLayout->addWidget(m_searchScopeButton, 0, Qt::AlignVCenter);
+    topLayout->addSpacing(4);
 
     m_searchInput = new QLineEdit(topBar);
     m_searchInput->setObjectName(QStringLiteral("searchInput"));
     m_searchInput->setPlaceholderText(tr("Search"));
     m_searchInput->setClearButtonEnabled(true);
     m_searchInput->setFixedWidth(220);
+    m_searchInput->setFixedHeight(24);
     connect(m_searchInput, &QLineEdit::textChanged, this, [this](const QString &text) {
         if (text.isEmpty()) {
             m_searchTimer->stop();
@@ -217,12 +247,12 @@ MainWindow::MainWindow(QWidget *parent)
             m_searchTimer->start();
         }
     });
-    topLayout->addWidget(m_searchInput);
+    topLayout->addWidget(m_searchInput, 0, Qt::AlignVCenter);
     topLayout->addStretch();
 
     m_statsLabel = new QLabel(tr("0 tracks, 0:00 total time, 0.0 MB"), topBar);
     m_statsLabel->setObjectName(QStringLiteral("statsLabel"));
-    topLayout->addWidget(m_statsLabel);
+    topLayout->addWidget(m_statsLabel, 0, Qt::AlignVCenter);
     layout->addWidget(topBar);
 
     m_coverCache = new CoverCache(this);
@@ -298,6 +328,10 @@ MainWindow::MainWindow(QWidget *parent)
     m_scanProgress->setMaximumWidth(200);
     m_scanProgress->hide();
     statusBar()->addPermanentWidget(m_scanProgress);
+    statusBar()->hide();
+    connect(statusBar(), &QStatusBar::messageChanged, this, [this](const QString &msg) {
+        updateStatusBarVisibility(!msg.isEmpty());
+    });
 
     connect(m_coverCache, &CoverCache::coverReady, this, [this](const QString &) {
         if (m_tracksView)
@@ -535,6 +569,7 @@ MainWindow::MainWindow(QWidget *parent)
                 updateLibraryActions(true);
                 if (summary.canceled) {
                     statusBar()->showMessage(tr("Scan canceled"));
+                    updateStatusBarVisibility(true);
                     return;
                 }
                 if (m_coverCache)
@@ -548,11 +583,13 @@ MainWindow::MainWindow(QWidget *parent)
                 if (summary.errors > 0)
                     message += tr(", %1 errors").arg(summary.errors);
                 statusBar()->showMessage(message);
+                updateStatusBarVisibility(true);
             });
     connect(m_scanner, &LibraryScanner::scanFailed, this, [this](const QString &error) {
         m_scanProgress->hide();
         updateLibraryActions(true);
         statusBar()->showMessage(error);
+        updateStatusBarVisibility(true);
     });
 
     if (!m_player->initialize()) {
@@ -969,7 +1006,14 @@ void MainWindow::startScan()
     m_scanProgress->setRange(0, 0);
     m_scanProgress->show();
     m_scanner->startScan(LibraryDb::defaultDatabasePath(), folders);
+    statusBar()->show();
     updateLibraryActions();
+}
+
+void MainWindow::updateStatusBarVisibility(bool hasMessage)
+{
+    const bool scanning = m_scanner && m_scanner->isRunning();
+    statusBar()->setVisible(hasMessage || scanning);
 }
 
 void MainWindow::openFileDialog()

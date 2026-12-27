@@ -102,7 +102,6 @@ QVariant LibraryTreeModel::data(const QModelIndex &index, int role) const
         QFont font;
         if (font.pointSizeF() > 0.0)
             font.setPointSizeF(font.pointSizeF() * 0.9);
-        font.setBold(true);
         return font;
     }
 

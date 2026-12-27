@@ -229,10 +229,15 @@ TransportBar::TransportBar(AudioPlayer *player, QWidget *parent)
     bottomRow->addWidget(m_muteButton);
     bottomRow->addWidget(m_volumeSlider);
 
+    auto *seekRow = new QHBoxLayout;
+    seekRow->setContentsMargins(8, 0, 8, 0);
+    seekRow->setSpacing(0);
+    seekRow->addWidget(m_seekSlider);
+
     auto *layout = new QVBoxLayout(this);
-    layout->setContentsMargins(0, 0, 0, 6);
+    layout->setContentsMargins(0, 2, 0, 6);
     layout->setSpacing(4);
-    layout->addWidget(m_seekSlider);
+    layout->addLayout(seekRow);
     layout->addLayout(bottomRow);
 
     connect(m_prevButton, &QPushButton::clicked, this, [this]() {
