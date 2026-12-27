@@ -1,16 +1,15 @@
 # Shriek
 
-Shriek is a lean, native Linux desktop music player written in C++20 and Qt 6 Widgets. It is inspired by Winyl's minimalism and layout, and uses a fixed matte dark gray theme.
-
-<!-- Add a screenshot here once committed -->
+Shriek is a lean, native Linux desktop music player written in C++20 and Qt 6 Widgets. It is inspired by Winyl's minimalism and layout, and uses a fixed dark slate theme with ember (`#e06c4e`) accents.
 
 ## Features
 
 - Playback through `libmpv`: seek, pause/resume, stop, volume and mute,
   PipeWire/default audio output, gapless next-track advance, the `NOW PLAYING`
   queue, shuffle, and repeat.
-- 10-band equalizer (`31.5 Hz`–`16 kHz`) with a preamp. Settings persist, and
-  the equalizer is applied with a `libmpv` `lavfi` filter.
+- 10-band equalizer (`31.5 Hz`–`16 kHz`) with a preamp, live response curve,
+  and center-zero faders (double-click a fader to reset it to `0.0 dB`).
+  Settings persist, and the equalizer is applied with a `libmpv` `lavfi` filter.
 - Library stored in a single SQLite database. Incremental background TagLib
   scanning skips hidden folders and removes missing files on rescan. Use
   `Add Folder...`, `Manage Folders...`, and `Rescan Library`.
@@ -39,7 +38,7 @@ Shriek skips radios and streaming, smartlists, skin and theme engines, color con
 sudo dnf install cmake ninja-build gcc-c++ pkgconf-pkg-config qt6-qtbase-devel mpv-devel taglib-devel sqlite-devel
 ```
 
-Use `mpv-devel`, not `mpv-libs-devel`. `qt6-qtbase-devel` includes `Core`, `Gui`, `Widgets`, and `DBus`. `Qt6Svg` is not required.
+Use `mpv-devel`, not `mpv-libs-devel`. `qt6-qtbase-devel` includes `Core`, `Gui`, `Widgets`, and `DBus`. `Qt6Svg` is not required. The UI uses `Inter`, `Inter Display`, and `JetBrains Mono` when installed, with automatic system fallbacks.
 
 ## Build and install
 
