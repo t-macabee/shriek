@@ -20,6 +20,8 @@ public:
     const AlbumGroup *albumAt(int row) const;
     int albumRowForTrackId(qint64 trackId) const;
     void updateTrackRating(qint64 trackId, int rating);
+    QVector<Track> flattenedTracks() const;
+    LibraryStats stats() const;
 
 private:
     QVector<AlbumGroup> m_albums;

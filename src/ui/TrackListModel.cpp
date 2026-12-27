@@ -96,3 +96,24 @@ void TrackListModel::updateTrackRating(qint64 trackId, int rating)
         emit dataChanged(modelIndex, modelIndex);
     }
 }
+
+QVector<Track> TrackListModel::flattenedTracks() const
+{
+    QVector<Track> tracks;
+    for (const AlbumGroup &album : m_albums)
+        tracks += album.tracks;
+    return tracks;
+}
+
+LibraryStats TrackListModel::stats() const
+{
+    LibraryStats result;
+    for (const AlbumGroup &album : m_albums) {
+        for (const Track &track : album.tracks) {
+            ++result.trackCount;
+            result.totalDurationSec += track.durationSec;
+            result.totalSizeBytes += track.fileSize;
+        }
+    }
+    return result;
+}

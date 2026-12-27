@@ -44,6 +44,7 @@ public slots:
     void seekSeconds(double seconds);
     void setVolume(int volume);
     void setMuted(bool muted);
+    void setNextFile(const QString &filePath);
 
 signals:
     void stateChanged(AudioPlayer::PlaybackState state);
@@ -52,6 +53,7 @@ signals:
     void volumeChanged(int volume);
     void mutedChanged(bool muted);
     void trackEnded();
+    void trackAdvancedGaplessly(const QString &filePath);
     void errorOccurred(const QString &message);
 
 private:
@@ -63,6 +65,7 @@ private:
     mpv_handle *m_mpv = nullptr;
     PlaybackState m_state = PlaybackState::Stopped;
     QString m_currentFile;
+    QString m_queuedNextFile;
     double m_position = 0.0;
     double m_duration = 0.0;
     int m_volume = 80;

@@ -41,6 +41,7 @@ bool AudioPlayer::initialize()
         {"terminal", "no"},
         {"idle", "yes"},
         {"keep-open", "no"},
+        {"gapless-audio", "yes"},
         {"config", "no"},
         {"load-scripts", "no"},
         {"input-default-bindings", "no"},
@@ -161,10 +162,18 @@ void AudioPlayer::handleEvent(const mpv_event *event)
         const auto *end = static_cast<const mpv_event_end_file *>(event->data);
         if (!end)
             break;
-        if (end->reason == MPV_END_FILE_REASON_EOF)
-            emit trackEnded();
-        else if (end->reason == MPV_END_FILE_REASON_ERROR)
+        if (end->reason == MPV_END_FILE_REASON_EOF) {
+            if (!m_queuedNextFile.isEmpty()) {
+                m_currentFile = m_queuedNextFile;
+                m_queuedNextFile.clear();
+                emit trackAdvancedGaplessly(m_currentFile);
+            } else {
+                emit trackEnded();
+            }
+        } else if (end->reason == MPV_END_FILE_REASON_ERROR) {
+            m_queuedNextFile.clear();
             emit errorOccurred(QString::fromUtf8(mpv_error_string(end->error)));
+        }
         break;
     }
     default:
@@ -201,6 +210,7 @@ void AudioPlayer::loadFile(const QString &filePath)
         return;
 
     m_currentFile = filePath;
+    m_queuedNextFile.clear();
 
     int pauseFlag = 0;
     mpv_set_property_async(m_mpv, 0, "pause", MPV_FORMAT_FLAG, &pauseFlag);
@@ -246,7 +256,30 @@ void AudioPlayer::stop()
     if (!m_mpv)
         return;
 
+    m_queuedNextFile.clear();
     const char *args[] = {"stop", nullptr};
+    sendCommandAsync(args);
+}
+
+void AudioPlayer::setNextFile(const QString &filePath)
+{
+    if (!m_mpv)
+        return;
+    if (filePath == m_queuedNextFile)
+        return;
+
+    if (!m_queuedNextFile.isEmpty()) {
+        m_queuedNextFile.clear();
+        const char *rmArgs[] = {"playlist-remove", "1", nullptr};
+        mpv_command_async(m_mpv, 0, const_cast<const char **>(rmArgs));
+    }
+
+    if (filePath.isEmpty())
+        return;
+
+    m_queuedNextFile = filePath;
+    const QByteArray pathBytes = QFile::encodeName(filePath);
+    const char *args[] = {"loadfile", pathBytes.constData(), "append", nullptr};
     sendCommandAsync(args);
 }
 

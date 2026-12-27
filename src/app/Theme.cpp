@@ -34,6 +34,75 @@ QMainWindow {
     color: #c8c8c8;
     padding-right: 10px;
 }
+#searchScopeButton {
+    background: transparent;
+    border: none;
+    color: #d0d0d0;
+    padding: 0px 6px;
+}
+#searchScopeButton:hover {
+    background: #383838;
+}
+#searchScopeButton::menu-indicator {
+    image: none;
+    width: 0px;
+}
+#searchInput {
+    background: transparent;
+    border: none;
+    border-bottom: 1px solid #444444;
+    color: #e0e0e0;
+    selection-background-color: #555555;
+    padding: 2px 4px;
+}
+#searchInput:focus {
+    border-bottom: 1px solid #999999;
+}
+#sidebarView {
+    background: #2b2b2b;
+    color: #d8d8d8;
+    border: none;
+    outline: none;
+    show-decoration-selected: 1;
+}
+#sidebarView::item {
+    padding: 4px 6px;
+    border: none;
+}
+#sidebarView::item:hover {
+    background: #353535;
+}
+#sidebarView::item:selected {
+    background: #3f3f3f;
+    color: #ffffff;
+}
+#sidebarView QScrollBar:vertical {
+    background: #2b2b2b;
+    width: 8px;
+    margin: 0px;
+    border: none;
+}
+#sidebarView QScrollBar::handle:vertical {
+    background: #555555;
+    min-height: 24px;
+    border: none;
+}
+#sidebarView QScrollBar::handle:vertical:hover {
+    background: #6f6f6f;
+}
+#sidebarView QScrollBar::add-line:vertical,
+#sidebarView QScrollBar::sub-line:vertical {
+    height: 0px;
+    border: none;
+    background: none;
+}
+#sidebarView QScrollBar::add-page:vertical,
+#sidebarView QScrollBar::sub-page:vertical {
+    background: none;
+}
+#mainSplitter::handle {
+    background: #1b1b1b;
+}
 #trackListView {
     background: #ffffff;
     border: none;
@@ -75,9 +144,11 @@ QMainWindow {
 #transportBar QPushButton:hover {
     background: #383838;
 }
-#transportBar QPushButton:pressed,
-#transportBar QPushButton:checked {
+#transportBar QPushButton:pressed {
     background: #3f3f3f;
+}
+#transportBar QPushButton:checked {
+    background: #383838;
 }
 #transportBar QLabel {
     color: #c8c8c8;

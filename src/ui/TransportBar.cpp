@@ -20,11 +20,15 @@ enum class IconKind {
     Play,
     Pause,
     Stop,
+    Prev,
+    Next,
+    Shuffle,
+    Repeat,
     Volume,
     Muted
 };
 
-QIcon makeTransportIcon(IconKind kind, int logicalSize)
+QIcon makeTransportIcon(IconKind kind, int logicalSize, bool active = true)
 {
     const int scale = 2;
     QPixmap pixmap(logicalSize * scale, logicalSize * scale);
@@ -35,7 +39,9 @@ QIcon makeTransportIcon(IconKind kind, int logicalSize)
     painter.setRenderHint(QPainter::Antialiasing, true);
 
     const qreal s = logicalSize;
-    const QColor color(QStringLiteral("#e0e0e0"));
+    QColor color(QStringLiteral("#e0e0e0"));
+    if (kind == IconKind::Shuffle || kind == IconKind::Repeat)
+        color = active ? QColor(QStringLiteral("#ffffff")) : QColor(QStringLiteral("#7f7f7f"));
     painter.setBrush(color);
     painter.setPen(Qt::NoPen);
 
@@ -50,6 +56,52 @@ QIcon makeTransportIcon(IconKind kind, int logicalSize)
         painter.drawRect(QRectF(s * 0.56, s * 0.16, s * 0.20, s * 0.68));
     } else if (kind == IconKind::Stop) {
         painter.drawRect(QRectF(s * 0.22, s * 0.22, s * 0.56, s * 0.56));
+    } else if (kind == IconKind::Prev) {
+        painter.drawRect(QRectF(s * 0.20, s * 0.22, s * 0.12, s * 0.56));
+        QPolygonF triangle;
+        triangle << QPointF(s * 0.84, s * 0.20)
+                 << QPointF(s * 0.42, s * 0.50)
+                 << QPointF(s * 0.84, s * 0.80);
+        painter.drawPolygon(triangle);
+    } else if (kind == IconKind::Next) {
+        painter.drawRect(QRectF(s * 0.68, s * 0.22, s * 0.12, s * 0.56));
+        QPolygonF triangle;
+        triangle << QPointF(s * 0.16, s * 0.20)
+                 << QPointF(s * 0.58, s * 0.50)
+                 << QPointF(s * 0.16, s * 0.80);
+        painter.drawPolygon(triangle);
+    } else if (kind == IconKind::Shuffle) {
+        const QPen pen(color, s * 0.085, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
+        painter.setPen(pen);
+        painter.setBrush(Qt::NoBrush);
+        const auto line = [&painter, s](qreal x1, qreal y1, qreal x2, qreal y2) {
+            painter.drawLine(QPointF(s * x1, s * y1), QPointF(s * x2, s * y2));
+        };
+        line(0.14, 0.32, 0.36, 0.32);
+        line(0.36, 0.32, 0.64, 0.68);
+        line(0.64, 0.68, 0.84, 0.68);
+        line(0.84, 0.68, 0.73, 0.57);
+        line(0.84, 0.68, 0.73, 0.79);
+        line(0.14, 0.68, 0.36, 0.68);
+        line(0.36, 0.68, 0.64, 0.32);
+        line(0.64, 0.32, 0.84, 0.32);
+        line(0.84, 0.32, 0.73, 0.21);
+        line(0.84, 0.32, 0.73, 0.43);
+    } else if (kind == IconKind::Repeat) {
+        const QPen pen(color, s * 0.085, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
+        painter.setPen(pen);
+        painter.setBrush(Qt::NoBrush);
+        const auto line = [&painter, s](qreal x1, qreal y1, qreal x2, qreal y2) {
+            painter.drawLine(QPointF(s * x1, s * y1), QPointF(s * x2, s * y2));
+        };
+        line(0.24, 0.62, 0.24, 0.36);
+        line(0.24, 0.36, 0.74, 0.36);
+        line(0.74, 0.36, 0.62, 0.25);
+        line(0.74, 0.36, 0.62, 0.47);
+        line(0.76, 0.38, 0.76, 0.64);
+        line(0.76, 0.64, 0.26, 0.64);
+        line(0.26, 0.64, 0.38, 0.53);
+        line(0.26, 0.64, 0.38, 0.75);
     } else {
         QPolygonF speaker;
         speaker << QPointF(s * 0.08, s * 0.37)
@@ -101,11 +153,41 @@ TransportBar::TransportBar(AudioPlayer *player, QWidget *parent)
     m_seekSlider->setEnabled(false);
     m_seekSlider->setFixedHeight(14);
 
+    m_shuffleButton = new QPushButton(this);
+    m_shuffleButton->setCheckable(true);
+    m_shuffleButton->setFixedSize(28, 28);
+    m_shuffleButton->setIconSize(QSize(16, 16));
+    m_shuffleButton->setIcon(makeTransportIcon(IconKind::Shuffle, 16, false));
+    m_shuffleButton->setToolTip(tr("Shuffle"));
+    m_shuffleButton->setAccessibleName(tr("Shuffle"));
+
+    m_repeatButton = new QPushButton(this);
+    m_repeatButton->setCheckable(true);
+    m_repeatButton->setFixedSize(28, 28);
+    m_repeatButton->setIconSize(QSize(16, 16));
+    m_repeatButton->setIcon(makeTransportIcon(IconKind::Repeat, 16, false));
+    m_repeatButton->setToolTip(tr("Repeat"));
+    m_repeatButton->setAccessibleName(tr("Repeat"));
+
+    m_prevButton = new QPushButton(this);
+    m_prevButton->setFixedSize(30, 30);
+    m_prevButton->setIconSize(QSize(16, 16));
+    m_prevButton->setIcon(makeTransportIcon(IconKind::Prev, 16));
+    m_prevButton->setToolTip(tr("Previous"));
+    m_prevButton->setAccessibleName(tr("Previous"));
+
     m_playPauseButton = new QPushButton(this);
     m_playPauseButton->setCheckable(false);
     m_playPauseButton->setFixedSize(36, 36);
     m_playPauseButton->setIconSize(QSize(22, 22));
     m_playPauseButton->setIcon(makeTransportIcon(IconKind::Play, 22));
+
+    m_nextButton = new QPushButton(this);
+    m_nextButton->setFixedSize(30, 30);
+    m_nextButton->setIconSize(QSize(16, 16));
+    m_nextButton->setIcon(makeTransportIcon(IconKind::Next, 16));
+    m_nextButton->setToolTip(tr("Next"));
+    m_nextButton->setAccessibleName(tr("Next"));
 
     m_stopButton = new QPushButton(this);
     m_stopButton->setFixedSize(30, 30);
@@ -135,9 +217,13 @@ TransportBar::TransportBar(AudioPlayer *player, QWidget *parent)
     auto *bottomRow = new QHBoxLayout;
     bottomRow->setContentsMargins(14, 2, 14, 2);
     bottomRow->setSpacing(6);
+    bottomRow->addWidget(m_shuffleButton);
+    bottomRow->addWidget(m_repeatButton);
     bottomRow->addWidget(m_timeLabel);
     bottomRow->addStretch();
+    bottomRow->addWidget(m_prevButton);
     bottomRow->addWidget(m_playPauseButton);
+    bottomRow->addWidget(m_nextButton);
     bottomRow->addWidget(m_stopButton);
     bottomRow->addStretch();
     bottomRow->addWidget(m_muteButton);
@@ -149,6 +235,20 @@ TransportBar::TransportBar(AudioPlayer *player, QWidget *parent)
     layout->addWidget(m_seekSlider);
     layout->addLayout(bottomRow);
 
+    connect(m_prevButton, &QPushButton::clicked, this, [this]() {
+        emit previousClicked();
+    });
+    connect(m_nextButton, &QPushButton::clicked, this, [this]() {
+        emit nextClicked();
+    });
+    connect(m_shuffleButton, &QPushButton::toggled, this, [this](bool checked) {
+        m_shuffleButton->setIcon(makeTransportIcon(IconKind::Shuffle, 16, checked));
+        emit shuffleToggled(checked);
+    });
+    connect(m_repeatButton, &QPushButton::toggled, this, [this](bool checked) {
+        m_repeatButton->setIcon(makeTransportIcon(IconKind::Repeat, 16, checked));
+        emit repeatToggled(checked);
+    });
     connect(m_playPauseButton, &QPushButton::clicked, this, [this]() {
         if (m_player)
             m_player->togglePlayPause();
@@ -225,6 +325,20 @@ TransportBar::TransportBar(AudioPlayer *player, QWidget *parent)
         m_seekSlider->setEnabled(m_duration > 0.0);
         updateTimeLabel(m_position);
     }
+}
+
+void TransportBar::setShuffleChecked(bool enabled)
+{
+    const QSignalBlocker blocker(m_shuffleButton);
+    m_shuffleButton->setChecked(enabled);
+    m_shuffleButton->setIcon(makeTransportIcon(IconKind::Shuffle, 16, enabled));
+}
+
+void TransportBar::setRepeatChecked(bool enabled)
+{
+    const QSignalBlocker blocker(m_repeatButton);
+    m_repeatButton->setChecked(enabled);
+    m_repeatButton->setIcon(makeTransportIcon(IconKind::Repeat, 16, enabled));
 }
 
 QString TransportBar::formatTime(double seconds) const

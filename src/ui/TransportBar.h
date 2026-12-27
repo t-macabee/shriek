@@ -15,6 +15,15 @@ class TransportBar final : public QWidget
 public:
     explicit TransportBar(AudioPlayer *player, QWidget *parent = nullptr);
 
+    void setShuffleChecked(bool enabled);
+    void setRepeatChecked(bool enabled);
+
+signals:
+    void previousClicked();
+    void nextClicked();
+    void shuffleToggled(bool enabled);
+    void repeatToggled(bool enabled);
+
 private:
     QString formatTime(double seconds) const;
     void updateTimeLabel(double position);
@@ -22,7 +31,11 @@ private:
 
     AudioPlayer *m_player = nullptr;
     QSlider *m_seekSlider = nullptr;
+    QPushButton *m_shuffleButton = nullptr;
+    QPushButton *m_repeatButton = nullptr;
+    QPushButton *m_prevButton = nullptr;
     QPushButton *m_playPauseButton = nullptr;
+    QPushButton *m_nextButton = nullptr;
     QPushButton *m_stopButton = nullptr;
     QLabel *m_timeLabel = nullptr;
     QPushButton *m_muteButton = nullptr;
