@@ -24,7 +24,7 @@ constexpr int kCoverSize = 120;
 constexpr int kCoverGap = 20;
 constexpr int kTrackHeight = 24;
 constexpr int kBottomPadding = 14;
-constexpr int kTrackNoWidth = 28;
+constexpr int kTrackNoWidth = 34;
 constexpr int kRatingWidth = 84;
 constexpr int kDurationWidth = 50;
 constexpr int kStarSize = 12;
@@ -115,24 +115,6 @@ QPolygonF starPolygon(const QPointF &center, qreal outerRadius)
     return polygon;
 }
 
-QString formatTrackDuration(int seconds)
-{
-    if (seconds < 0)
-        seconds = 0;
-    const int hours = seconds / 3600;
-    const int minutes = (seconds % 3600) / 60;
-    const int secs = seconds % 60;
-    if (hours > 0) {
-        return QStringLiteral("%1:%2:%3")
-            .arg(hours)
-            .arg(minutes, 2, 10, QLatin1Char('0'))
-            .arg(secs, 2, 10, QLatin1Char('0'));
-    }
-    return QStringLiteral("%1:%2")
-        .arg(minutes)
-        .arg(secs, 2, 10, QLatin1Char('0'));
-}
-
 QString albumHeaderText(const AlbumGroup &album)
 {
     if (!album.displayArtist.isEmpty() && !album.album.isEmpty())
@@ -211,10 +193,14 @@ void AlbumTrackDelegate::paint(QPainter *painter, const QStyleOptionViewItem &op
         ? m_covers->lookupOrRequest(album->dirPath, album->sampleTrackPath)
         : QPixmap();
     if (!pixmap.isNull()) {
-        const QPixmap scaled = pixmap.scaled(cover.size(), Qt::KeepAspectRatio, Qt::SmoothTransformation);
-        const int dx = cover.left() + (cover.width() - scaled.width()) / 2;
-        const int dy = cover.top() + (cover.height() - scaled.height()) / 2;
-        painter->drawPixmap(dx, dy, scaled);
+        const QSize fitted = pixmap.size().scaled(cover.size(), Qt::KeepAspectRatio);
+        const QRect target(
+            cover.left() + (cover.width() - fitted.width()) / 2,
+            cover.top() + (cover.height() - fitted.height()) / 2,
+            fitted.width(),
+            fitted.height());
+        painter->setRenderHint(QPainter::SmoothPixmapTransform, true);
+        painter->drawPixmap(target, pixmap);
     } else {
         painter->fillRect(cover, QColor(QStringLiteral("#383838")));
         QFont noteFont = option.font;
@@ -280,7 +266,7 @@ void AlbumTrackDelegate::paint(QPainter *painter, const QStyleOptionViewItem &op
         painter->drawText(
             durationRect(row),
             Qt::AlignRight | Qt::AlignVCenter,
-            formatTrackDuration(track.durationSec));
+            formatDuration(track.durationSec));
     }
 
     painter->restore();
@@ -298,6 +284,7 @@ QSize AlbumTrackDelegate::sizeHint(const QStyleOptionViewItem &option, const QMo
 bool AlbumTrackDelegate::editorEvent(QEvent *event, QAbstractItemModel *model,
                                      const QStyleOptionViewItem &option, const QModelIndex &index)
 {
+    Q_UNUSED(model);
     if (!event || !m_model || !index.isValid())
         return false;
     const AlbumGroup *album = m_model->albumAt(index.row());
@@ -373,7 +360,12 @@ bool AlbumTrackDelegate::editorEvent(QEvent *event, QAbstractItemModel *model,
         if (ratingRect(row).contains(pos))
             return true;
         if (row.contains(pos)) {
-            emit trackActivated(track.path, track.id);
+            int occurrence = 0;
+            for (int i = 0; i < trackIndex; ++i) {
+                if (album->tracks.at(i).id == track.id)
+                    ++occurrence;
+            }
+            emit trackActivated(track.path, track.id, occurrence);
             return true;
         }
         return false;

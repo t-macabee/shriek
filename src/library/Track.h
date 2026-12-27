@@ -64,4 +64,38 @@ struct Playlist
     qint64 createdAt = 0;
 };
 
+inline QString formatDuration(qint64 seconds, bool forceHours = false)
+{
+    if (seconds < 0)
+        seconds = 0;
+    const qint64 hours = seconds / 3600;
+    const qint64 minutes = (seconds % 3600) / 60;
+    const qint64 secs = seconds % 60;
+    if (forceHours || hours > 0) {
+        return QStringLiteral("%1:%2:%3")
+            .arg(hours)
+            .arg(minutes, 2, 10, QLatin1Char('0'))
+            .arg(secs, 2, 10, QLatin1Char('0'));
+    }
+    return QStringLiteral("%1:%2")
+        .arg(minutes)
+        .arg(secs, 2, 10, QLatin1Char('0'));
+}
+
+inline QString effectiveArtist(const Track &track)
+{
+    const QString artist = !track.albumArtist.isEmpty() ? track.albumArtist : track.artist;
+    return artist.isEmpty() ? QStringLiteral("Unknown Artist") : artist;
+}
+
+inline QString effectiveAlbum(const Track &track)
+{
+    return track.album.isEmpty() ? QStringLiteral("Unknown Album") : track.album;
+}
+
+inline QString effectiveGenre(const Track &track)
+{
+    return track.genre.isEmpty() ? QStringLiteral("Unknown Genre") : track.genre;
+}
+
 Q_DECLARE_METATYPE(ScanSummary)

@@ -51,7 +51,7 @@ public:
                   const QStringList &libraryRoots,
                   const QVector<Playlist> &playlists);
     FilterSelection selectionForIndex(const QModelIndex &index) const;
-    QModelIndex nowPlayingIndex() const;
+    QModelIndex findIndex(const FilterSelection &selection) const;
     QModelIndex artistsRootIndex() const;
     QModelIndex playlistsRootIndex() const;
     QModelIndex playlistIndex(qint64 playlistId) const;

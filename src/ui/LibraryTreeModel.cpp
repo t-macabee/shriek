@@ -11,22 +11,6 @@
 
 namespace {
 
-QString effectiveArtist(const Track &track)
-{
-    const QString artist = !track.albumArtist.isEmpty() ? track.albumArtist : track.artist;
-    return artist.isEmpty() ? QStringLiteral("Unknown Artist") : artist;
-}
-
-QString effectiveAlbum(const Track &track)
-{
-    return track.album.isEmpty() ? QStringLiteral("Unknown Album") : track.album;
-}
-
-QString effectiveGenre(const Track &track)
-{
-    return track.genre.isEmpty() ? QStringLiteral("Unknown Genre") : track.genre;
-}
-
 void sortLabelsCaseInsensitive(QStringList &labels)
 {
     std::sort(labels.begin(), labels.end(), [](const QString &a, const QString &b) {
@@ -300,15 +284,51 @@ LibraryTreeModel::FilterSelection LibraryTreeModel::selectionForIndex(const QMod
     return selection;
 }
 
-QModelIndex LibraryTreeModel::nowPlayingIndex() const
+QModelIndex LibraryTreeModel::findIndex(const FilterSelection &selection) const
 {
     if (!m_root)
         return QModelIndex();
-    for (int i = 0; i < static_cast<int>(m_root->children.size()); ++i) {
-        if (m_root->children.at(i)->kind == NodeKind::NowPlaying)
-            return createIndex(i, 0, m_root->children.at(i).get());
-    }
-    return QModelIndex();
+
+    const auto findRecursive = [&selection, this](auto &&self, Node *parent) -> QModelIndex {
+        for (int i = 0; i < static_cast<int>(parent->children.size()); ++i) {
+            Node *node = parent->children.at(i).get();
+            bool match = false;
+            if (node->kind == selection.kind) {
+                switch (node->kind) {
+                case NodeKind::NowPlaying:
+                case NodeKind::ArtistsRoot:
+                case NodeKind::GenresRoot:
+                case NodeKind::FoldersRoot:
+                case NodeKind::PlaylistsRoot:
+                    match = true;
+                    break;
+                case NodeKind::Artist:
+                    match = node->artist.compare(selection.artist, Qt::CaseInsensitive) == 0;
+                    break;
+                case NodeKind::ArtistAlbum:
+                    match = node->artist.compare(selection.artist, Qt::CaseInsensitive) == 0
+                        && node->album.compare(selection.album, Qt::CaseInsensitive) == 0;
+                    break;
+                case NodeKind::Genre:
+                    match = node->genre.compare(selection.genre, Qt::CaseInsensitive) == 0;
+                    break;
+                case NodeKind::Folder:
+                    match = node->folderPath == selection.folderPath;
+                    break;
+                case NodeKind::Playlist:
+                    match = node->playlistId == selection.playlistId;
+                    break;
+                }
+            }
+            if (match)
+                return createIndex(i, 0, node);
+            const QModelIndex childMatch = self(self, node);
+            if (childMatch.isValid())
+                return childMatch;
+        }
+        return QModelIndex();
+    };
+    return findRecursive(findRecursive, m_root.get());
 }
 
 QModelIndex LibraryTreeModel::artistsRootIndex() const

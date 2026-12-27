@@ -23,13 +23,14 @@ public:
     CoverCache &operator=(const CoverCache &) = delete;
 
     QPixmap lookupOrRequest(const QString &dirPath, const QString &sampleTrackPath);
+    void resolveArtUrlAsync(const QString &dirPath, const QString &trackPath);
     void clear();
 
     static QString makeKey(const QString &dirPath, const QString &sampleTrackPath);
-    static QString resolveArtUrlForTrack(const QString &dirPath, const QString &trackPath);
 
 signals:
     void coverReady(const QString &key);
+    void artUrlReady(const QString &trackPath, const QString &artUrl);
 
 private:
     QThreadPool m_pool;
@@ -37,5 +38,6 @@ private:
     QSet<QString> m_pending;
     QSet<QString> m_missing;
     std::atomic<quint64> m_generation{0};
+    std::atomic<quint64> m_artSeq{0};
     std::atomic<bool> m_shuttingDown{false};
 };

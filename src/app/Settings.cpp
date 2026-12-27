@@ -40,8 +40,10 @@ bool Settings::addLibraryFolder(const QString &folder)
         return false;
 
     QStringList folders = libraryFolders();
-    if (folders.contains(normalized))
-        return false;
+    for (const QString &entry : folders) {
+        if (QDir::cleanPath(entry) == normalized)
+            return false;
+    }
 
     folders.append(normalized);
     setLibraryFolders(folders);

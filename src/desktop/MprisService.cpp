@@ -119,7 +119,10 @@ public:
 
     void setLoopStatus(const QString &value)
     {
-        emit m_service->repeatRequested(value != QStringLiteral("None"));
+        if (value == QStringLiteral("None"))
+            emit m_service->repeatRequested(false);
+        else if (value == QStringLiteral("Track") || value == QStringLiteral("Playlist"))
+            emit m_service->repeatRequested(true);
     }
 
     double rate() const { return 1.0; }
@@ -293,6 +296,20 @@ void MprisService::setTrack(const Track *track, const QString &fallbackLabel, co
     }
 
     m_metadata = metadata;
+    emitPropertiesChanged(kPlayerInterface,
+                          {{QStringLiteral("Metadata"), m_metadata}});
+}
+
+void MprisService::setArtUrl(const QString &artUrl)
+{
+    if (m_metadata.value(QStringLiteral("mpris:trackid")).value<QDBusObjectPath>().path() == noTrackId())
+        return;
+    if (m_metadata.value(QStringLiteral("mpris:artUrl")).toString() == artUrl)
+        return;
+    if (artUrl.isEmpty())
+        m_metadata.remove(QStringLiteral("mpris:artUrl"));
+    else
+        m_metadata.insert(QStringLiteral("mpris:artUrl"), artUrl);
     emitPropertiesChanged(kPlayerInterface,
                           {{QStringLiteral("Metadata"), m_metadata}});
 }

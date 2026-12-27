@@ -67,11 +67,69 @@ bool PlaybackQueue::jumpToIndex(int trackIndex)
 void PlaybackQueue::updateTrackRating(qint64 trackId, int rating)
 {
     for (Track &track : m_tracks) {
-        if (track.id == trackId) {
+        if (track.id == trackId)
             track.rating = rating;
-            break;
+    }
+}
+
+bool PlaybackQueue::pruneMissingTracks(const QSet<qint64> &validTrackIds)
+{
+    if (m_tracks.isEmpty())
+        return false;
+
+    if (m_currentIndex >= 0 && m_currentIndex < m_tracks.size()) {
+        const qint64 currentId = m_tracks.at(m_currentIndex).id;
+        if (currentId >= 0 && !validTrackIds.contains(currentId)) {
+            clear();
+            return true;
         }
     }
+
+    QVector<int> remap(m_tracks.size(), -1);
+    QVector<Track> kept;
+    kept.reserve(m_tracks.size());
+    for (int i = 0; i < m_tracks.size(); ++i) {
+        const Track &track = m_tracks.at(i);
+        if (track.id < 0 || validTrackIds.contains(track.id)) {
+            remap[i] = kept.size();
+            kept.append(track);
+        }
+    }
+
+    if (kept.size() == m_tracks.size())
+        return false;
+
+    if (kept.isEmpty()) {
+        clear();
+        return true;
+    }
+
+    m_tracks = std::move(kept);
+    m_currentIndex = (m_currentIndex >= 0 && m_currentIndex < remap.size())
+        ? remap.at(m_currentIndex)
+        : -1;
+
+    if (m_shuffle) {
+        QVector<int> newOrder;
+        newOrder.reserve(m_shuffleOrder.size());
+        int newPos = -1;
+        for (const int oldIdx : m_shuffleOrder) {
+            if (oldIdx < 0 || oldIdx >= remap.size())
+                continue;
+            const int mapped = remap.at(oldIdx);
+            if (mapped < 0)
+                continue;
+            if (mapped == m_currentIndex)
+                newPos = newOrder.size();
+            newOrder.append(mapped);
+        }
+        m_shuffleOrder = std::move(newOrder);
+        m_shufflePos = newPos;
+        if (m_currentIndex >= 0 && m_shufflePos < 0)
+            rebuildShuffleOrder(m_currentIndex);
+    }
+
+    return true;
 }
 
 void PlaybackQueue::rebuildShuffleOrder(int anchorIndex)

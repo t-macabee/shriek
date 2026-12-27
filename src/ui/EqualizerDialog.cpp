@@ -92,7 +92,6 @@ EqualizerDialog::EqualizerDialog(bool enabled,
     separator->setFrameShape(QFrame::VLine);
     separator->setFrameShadow(QFrame::Plain);
     separator->setFixedWidth(1);
-    separator->setStyleSheet(QStringLiteral("background: #3a3a3a; border: none;"));
     mainRow->addWidget(separator);
 
     static const std::array<const char *, 10> kBandLabels = {

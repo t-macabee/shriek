@@ -24,10 +24,12 @@ AudioPlayer::~AudioPlayer()
     }
 }
 
-bool AudioPlayer::initialize()
+bool AudioPlayer::initialize(int initialVolume)
 {
     if (m_mpv)
         return true;
+
+    m_volume = std::clamp(initialVolume, 0, 100);
 
     m_mpv = mpv_create();
     if (!m_mpv) {
@@ -228,6 +230,7 @@ void AudioPlayer::play()
 
     if (m_state == PlaybackState::Stopped && !m_currentFile.isEmpty()) {
         loadFile(m_currentFile);
+        emit trackReplayed(m_currentFile);
         return;
     }
 
@@ -296,6 +299,7 @@ void AudioPlayer::seekSeconds(double seconds)
     const QByteArray posBytes = QByteArray::number(seconds, 'f', 3);
     const char *args[] = {"seek", posBytes.constData(), "absolute", nullptr};
     sendCommandAsync(args);
+    emit seeked(seconds);
 }
 
 void AudioPlayer::setVolume(int volume)

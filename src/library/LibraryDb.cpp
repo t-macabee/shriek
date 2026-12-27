@@ -458,30 +458,6 @@ bool LibraryDb::setRating(qint64 trackId, int rating)
     return true;
 }
 
-LibraryStats LibraryDb::fetchStats() const
-{
-    LibraryStats stats;
-    if (!m_db)
-        return stats;
-
-    static const char kSql[] =
-        "SELECT COUNT(*), COALESCE(SUM(duration_sec), 0), COALESCE(SUM(file_size), 0) FROM tracks;";
-
-    Statement st;
-    if (sqlite3_prepare_v2(m_db, kSql, -1, &st.stmt, nullptr) != SQLITE_OK) {
-        qWarning() << "LibraryDb::fetchStats prepare failed:" << sqlite3_errmsg(m_db);
-        return stats;
-    }
-
-    if (sqlite3_step(st.stmt) == SQLITE_ROW) {
-        stats.trackCount = sqlite3_column_int64(st.stmt, 0);
-        stats.totalDurationSec = sqlite3_column_int64(st.stmt, 1);
-        stats.totalSizeBytes = sqlite3_column_int64(st.stmt, 2);
-    }
-
-    return stats;
-}
-
 QVector<Playlist> LibraryDb::fetchPlaylists() const
 {
     QVector<Playlist> playlists;

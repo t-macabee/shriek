@@ -9,24 +9,6 @@ namespace {
 
 const QString kMimeType = QStringLiteral("application/x-shriek-playlist-row");
 
-QString formatDuration(int seconds)
-{
-    if (seconds < 0)
-        seconds = 0;
-    const int hours = seconds / 3600;
-    const int minutes = (seconds % 3600) / 60;
-    const int secs = seconds % 60;
-    if (hours > 0) {
-        return QStringLiteral("%1:%2:%3")
-            .arg(hours)
-            .arg(minutes, 2, 10, QLatin1Char('0'))
-            .arg(secs, 2, 10, QLatin1Char('0'));
-    }
-    return QStringLiteral("%1:%2")
-        .arg(minutes)
-        .arg(secs, 2, 10, QLatin1Char('0'));
-}
-
 }
 
 PlaylistTracksModel::PlaylistTracksModel(QObject *parent)
@@ -157,15 +139,10 @@ void PlaylistTracksModel::setPlayingTrackId(qint64 trackId)
 
 void PlaylistTracksModel::updateTrackRating(qint64 trackId, int rating)
 {
-    bool changed = false;
     for (int i = 0; i < m_tracks.size(); ++i) {
-        if (m_tracks.at(i).id == trackId) {
+        if (m_tracks.at(i).id == trackId)
             m_tracks[i].rating = rating;
-            changed = true;
-        }
     }
-    if (changed)
-        emit dataChanged(index(0), index(m_tracks.size() - 1));
 }
 
 void PlaylistTracksModel::removeRowAt(int row)

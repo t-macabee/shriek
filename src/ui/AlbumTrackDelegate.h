@@ -29,7 +29,7 @@ public:
                                       const QPoint &pos) const;
 
 signals:
-    void trackActivated(const QString &filePath, qint64 trackId);
+    void trackActivated(const QString &filePath, qint64 trackId, int occurrence);
     void ratingChanged(qint64 trackId, int newRating);
 
 private:

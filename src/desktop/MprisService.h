@@ -22,6 +22,7 @@ public:
 
     void setPlaybackState(AudioPlayer::PlaybackState state);
     void setTrack(const Track *track, const QString &fallbackLabel, const QString &artUrl);
+    void setArtUrl(const QString &artUrl);
     void setPositionSeconds(double seconds);
     void notifySeeked(double seconds);
     void setVolume(int volume0to100);

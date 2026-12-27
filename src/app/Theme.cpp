@@ -269,6 +269,10 @@ QDialog QPushButton:disabled {
     background: #e6e6e6;
     border: none;
 }
+#equalizerSeparator {
+    background: #3a3a3a;
+    border: none;
+}
 #equalizerDialog QLabel {
     color: #b5b5b5;
     font-size: 11px;

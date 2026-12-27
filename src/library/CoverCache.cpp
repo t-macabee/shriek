@@ -4,6 +4,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QImage>
+#include <QImageReader>
 #include <QMetaObject>
 #include <QStandardPaths>
 #include <QUrl>
@@ -53,6 +54,11 @@ QImage loadImageFile(const QString &filePath)
     if (image.isNull())
         return QImage();
     return image;
+}
+
+bool canReadImageFile(const QString &filePath)
+{
+    return QImageReader(filePath).canRead();
 }
 
 QImage loadEmbeddedImage(const QString &trackPath)
@@ -128,40 +134,96 @@ QImage squareCropAndScale(const QImage &source)
     return result;
 }
 
-QImage loadCoverImage(const QString &dirPath, const QString &sampleTrackPath)
+struct ResolvedCover
+{
+    QString filePath;
+    QImage embeddedImage;
+    bool isEmbedded = false;
+};
+
+template <typename FileCheck>
+ResolvedCover findCoverByPriority(const QString &dirPath,
+                                  const QString &trackPath,
+                                  FileCheck &&fileOk)
 {
     const QFileInfoList images = collectImageFiles(dirPath);
 
     for (const QFileInfo &info : images) {
         const QString base = info.completeBaseName().toLower();
         if (base.contains(QStringLiteral("front")) || base.contains(QStringLiteral("cover"))) {
-            const QImage image = loadImageFile(info.absoluteFilePath());
-            if (!image.isNull())
-                return squareCropAndScale(image);
+            const QString path = info.absoluteFilePath();
+            if (fileOk(path))
+                return {path, {}, false};
         }
     }
 
-    {
-        const QImage image = loadEmbeddedImage(sampleTrackPath);
-        if (!image.isNull())
-            return squareCropAndScale(image);
-    }
+    const QImage embedded = loadEmbeddedImage(trackPath);
+    if (!embedded.isNull())
+        return {{}, embedded, true};
 
     for (const QFileInfo &info : images) {
         if (info.completeBaseName().compare(QStringLiteral("folder"), Qt::CaseInsensitive) == 0) {
-            const QImage image = loadImageFile(info.absoluteFilePath());
-            if (!image.isNull())
-                return squareCropAndScale(image);
+            const QString path = info.absoluteFilePath();
+            if (fileOk(path))
+                return {path, {}, false};
         }
     }
 
     if (!images.isEmpty()) {
-        const QImage image = loadImageFile(images.first().absoluteFilePath());
-        if (!image.isNull())
-            return squareCropAndScale(image);
+        const QString path = images.first().absoluteFilePath();
+        if (fileOk(path))
+            return {path, {}, false};
     }
 
+    return {};
+}
+
+QImage loadCoverImage(const QString &dirPath, const QString &sampleTrackPath)
+{
+    QImage decoded;
+    const ResolvedCover found = findCoverByPriority(
+        dirPath,
+        sampleTrackPath,
+        [&decoded](const QString &path) {
+            decoded = loadImageFile(path);
+            return !decoded.isNull();
+        });
+    if (found.isEmbedded)
+        return squareCropAndScale(found.embeddedImage);
+    if (!found.filePath.isEmpty())
+        return squareCropAndScale(decoded);
     return QImage();
+}
+
+QString resolveArtUrlInWorker(const QString &dirPath, const QString &trackPath)
+{
+    const ResolvedCover found = findCoverByPriority(
+        dirPath,
+        trackPath,
+        [](const QString &path) { return canReadImageFile(path); });
+
+    if (!found.isEmbedded)
+        return found.filePath.isEmpty() ? QString() : QUrl::fromLocalFile(found.filePath).toString();
+
+    const QString cacheDir = QStandardPaths::writableLocation(QStandardPaths::GenericCacheLocation)
+        + QStringLiteral("/shriek");
+    if (!QDir().mkpath(cacheDir))
+        return QString();
+
+    const QString fileName = QStringLiteral("mpris_cover_%1.png")
+        .arg(static_cast<qulonglong>(qHash(trackPath)), 0, 16);
+    const QString savedPath = cacheDir + QLatin1Char('/') + fileName;
+    if (QFileInfo::exists(savedPath))
+        return QUrl::fromLocalFile(savedPath).toString();
+
+    QDir cache(cacheDir);
+    const QStringList stale = cache.entryList({QStringLiteral("mpris_cover_*")}, QDir::Files);
+    for (const QString &name : stale)
+        cache.remove(name);
+
+    return found.embeddedImage.save(savedPath, "PNG")
+        ? QUrl::fromLocalFile(savedPath).toString()
+        : QString();
 }
 
 }
@@ -186,50 +248,27 @@ QString CoverCache::makeKey(const QString &dirPath, const QString &sampleTrackPa
     return dirPath + QLatin1Char('\n') + sampleTrackPath;
 }
 
-QString CoverCache::resolveArtUrlForTrack(const QString &dirPath, const QString &trackPath)
+void CoverCache::resolveArtUrlAsync(const QString &dirPath, const QString &trackPath)
 {
-    const QFileInfoList images = collectImageFiles(dirPath);
+    const quint64 seq = m_artSeq.fetch_add(1) + 1;
+    if (trackPath.isEmpty())
+        return;
 
-    for (const QFileInfo &info : images) {
-        const QString base = info.completeBaseName().toLower();
-        if (base.contains(QStringLiteral("front")) || base.contains(QStringLiteral("cover"))) {
-            if (!loadImageFile(info.absoluteFilePath()).isNull())
-                return QUrl::fromLocalFile(info.absoluteFilePath()).toString();
-        }
-    }
+    m_pool.start([this, dirPath, trackPath, seq]() {
+        if (m_shuttingDown.load() || seq != m_artSeq.load())
+            return;
 
-    const QImage embedded = loadEmbeddedImage(trackPath);
-    if (!embedded.isNull()) {
-        const QString cacheDir = QStandardPaths::writableLocation(QStandardPaths::GenericCacheLocation)
-            + QStringLiteral("/shriek");
-        if (QDir().mkpath(cacheDir)) {
-            QDir cache(cacheDir);
-            const QStringList stale = cache.entryList(
-                {QStringLiteral("mpris_cover_*")}, QDir::Files);
-            for (const QString &name : stale)
-                cache.remove(name);
-            const QString savedPath = cacheDir
-                + QStringLiteral("/mpris_cover_%1.png")
-                      .arg(static_cast<qulonglong>(qHash(trackPath)), 0, 16);
-            if (embedded.save(savedPath, "PNG"))
-                return QUrl::fromLocalFile(savedPath).toString();
-        }
-    }
+        const QString artUrl = resolveArtUrlInWorker(dirPath, trackPath);
 
-    for (const QFileInfo &info : images) {
-        if (info.completeBaseName().compare(QStringLiteral("folder"), Qt::CaseInsensitive) == 0) {
-            if (!loadImageFile(info.absoluteFilePath()).isNull())
-                return QUrl::fromLocalFile(info.absoluteFilePath()).toString();
-        }
-    }
+        if (m_shuttingDown.load() || seq != m_artSeq.load())
+            return;
 
-    if (!images.isEmpty()) {
-        const QFileInfo &first = images.first();
-        if (!loadImageFile(first.absoluteFilePath()).isNull())
-            return QUrl::fromLocalFile(first.absoluteFilePath()).toString();
-    }
-
-    return QString();
+        QMetaObject::invokeMethod(this, [this, trackPath, artUrl, seq]() {
+            if (seq != m_artSeq.load())
+                return;
+            emit artUrlReady(trackPath, artUrl);
+        }, Qt::QueuedConnection);
+    });
 }
 
 QPixmap CoverCache::lookupOrRequest(const QString &dirPath, const QString &sampleTrackPath)

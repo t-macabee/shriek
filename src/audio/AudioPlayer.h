@@ -28,7 +28,7 @@ public:
     AudioPlayer(AudioPlayer &&) = delete;
     AudioPlayer &operator=(AudioPlayer &&) = delete;
 
-    bool initialize();
+    bool initialize(int initialVolume = 80);
 
     PlaybackState state() const { return m_state; }
     QString currentFile() const { return m_currentFile; }
@@ -57,6 +57,8 @@ signals:
     void mutedChanged(bool muted);
     void trackEnded();
     void trackAdvancedGaplessly(const QString &filePath);
+    void trackReplayed(const QString &filePath);
+    void seeked(double seconds);
     void errorOccurred(const QString &message);
 
 private:

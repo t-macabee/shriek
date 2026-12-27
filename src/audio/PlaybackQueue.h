@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QSet>
 #include <QVector>
 
 #include <optional>
@@ -13,7 +14,6 @@ public:
     void clear();
 
     const QVector<Track> &tracks() const { return m_tracks; }
-    bool isEmpty() const { return m_tracks.isEmpty(); }
     int currentIndex() const { return m_currentIndex; }
     std::optional<Track> currentTrack() const;
 
@@ -24,6 +24,7 @@ public:
 
     bool jumpToIndex(int trackIndex);
     void updateTrackRating(qint64 trackId, int rating);
+    bool pruneMissingTracks(const QSet<qint64> &validTrackIds);
     std::optional<Track> peekNext() const;
     std::optional<Track> advanceNext();
     std::optional<Track> stepPrevious();

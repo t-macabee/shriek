@@ -1,4 +1,5 @@
 #include "ui/TransportBar.h"
+#include "library/Track.h"
 
 #include <QHBoxLayout>
 #include <QIcon>
@@ -387,20 +388,7 @@ QString TransportBar::formatTime(double seconds) const
 {
     if (!std::isfinite(seconds) || seconds < 0.0)
         seconds = 0.0;
-    const qint64 total = static_cast<qint64>(seconds);
-    const qint64 hours = total / 3600;
-    const qint64 minutes = (total % 3600) / 60;
-    const qint64 secs = total % 60;
-
-    if (m_duration >= 3600.0) {
-        return QStringLiteral("%1:%2:%3")
-            .arg(hours)
-            .arg(minutes, 2, 10, QLatin1Char('0'))
-            .arg(secs, 2, 10, QLatin1Char('0'));
-    }
-    return QStringLiteral("%1:%2")
-        .arg(minutes)
-        .arg(secs, 2, 10, QLatin1Char('0'));
+    return formatDuration(static_cast<qint64>(seconds), m_duration >= 3600.0);
 }
 
 void TransportBar::updateTimeLabel(double position)
