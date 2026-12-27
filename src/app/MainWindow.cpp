@@ -2,27 +2,30 @@
 
 #include <QAction>
 #include <QCloseEvent>
+#include <QEvent>
 #include <QFile>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QHBoxLayout>
-#include <QHeaderView>
 #include <QKeySequence>
 #include <QLabel>
+#include <QListView>
 #include <QMenu>
-#include <QMenuBar>
 #include <QProgressBar>
-#include <QPushButton>
 #include <QStatusBar>
-#include <QTableWidget>
+#include <QToolButton>
 #include <QVBoxLayout>
 #include <QWidget>
 
 #include <taglib/fileref.h>
 #include <taglib/tag.h>
 
+#include "app/Theme.h"
 #include "audio/AudioPlayer.h"
+#include "library/CoverCache.h"
 #include "library/LibraryScanner.h"
+#include "ui/AlbumTrackDelegate.h"
+#include "ui/TrackListModel.h"
 #include "ui/TransportBar.h"
 
 namespace {
@@ -70,74 +73,81 @@ QString formatSizeMb(qint64 bytes)
 MainWindow::MainWindow(QWidget *parent)
     : QMainWindow(parent)
 {
+    Theme::apply(this);
+
     setWindowTitle(QStringLiteral("Shriek"));
     resize(900, 560);
     setMinimumSize(600, 360);
 
-    QMenu *fileMenu = menuBar()->addMenu(tr("&File"));
+    m_mainMenu = new QMenu(this);
 
-    m_openAction = fileMenu->addAction(tr("&Open File..."));
+    m_openAction = m_mainMenu->addAction(tr("&Open File..."));
     m_openAction->setShortcut(QKeySequence(QKeySequence::Open));
     connect(m_openAction, &QAction::triggered, this, &MainWindow::openFileDialog);
 
-    QAction *quitAction = fileMenu->addAction(tr("&Quit"));
+    m_addFolderAction = m_mainMenu->addAction(tr("&Add Folder..."));
+    connect(m_addFolderAction, &QAction::triggered, this, &MainWindow::addLibraryFolder);
+
+    m_rescanAction = m_mainMenu->addAction(tr("Rescan Library"));
+    connect(m_rescanAction, &QAction::triggered, this, &MainWindow::startScan);
+
+    m_mainMenu->addSeparator();
+
+    QAction *quitAction = m_mainMenu->addAction(tr("&Quit"));
     quitAction->setShortcut(QKeySequence(QKeySequence::Quit));
     connect(quitAction, &QAction::triggered, this, &QWidget::close);
 
-    QMenu *libraryMenu = menuBar()->addMenu(tr("&Library"));
-    m_addFolderAction = libraryMenu->addAction(tr("&Add Folder..."));
-    connect(m_addFolderAction, &QAction::triggered, this, &MainWindow::addLibraryFolder);
-    m_rescanAction = libraryMenu->addAction(tr("&Rescan Library"));
-    connect(m_rescanAction, &QAction::triggered, this, &MainWindow::startScan);
+    addAction(m_openAction);
+    addAction(quitAction);
 
     auto *central = new QWidget(this);
     auto *layout = new QVBoxLayout(central);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(0);
 
-    auto *topRow = new QHBoxLayout();
-    m_openButton = new QPushButton(tr("Open File..."), central);
-    connect(m_openButton, &QPushButton::clicked, this, &MainWindow::openFileDialog);
-    topRow->addWidget(m_openButton);
+    auto *topBar = new QWidget(central);
+    topBar->setObjectName(QStringLiteral("topBar"));
+    topBar->setAttribute(Qt::WA_StyledBackground, true);
+    topBar->setFixedHeight(36);
 
-    m_addFolderButton = new QPushButton(tr("Add Folder..."), central);
-    connect(m_addFolderButton, &QPushButton::clicked, this, &MainWindow::addLibraryFolder);
-    topRow->addWidget(m_addFolderButton);
+    auto *topLayout = new QHBoxLayout(topBar);
+    topLayout->setContentsMargins(4, 0, 0, 0);
+    topLayout->setSpacing(0);
 
-    m_rescanButton = new QPushButton(tr("Rescan"), central);
-    connect(m_rescanButton, &QPushButton::clicked, this, &MainWindow::startScan);
-    topRow->addWidget(m_rescanButton);
+    auto *menuButton = new QToolButton(topBar);
+    menuButton->setObjectName(QStringLiteral("topMenuButton"));
+    menuButton->setText(QStringLiteral("\u2630"));
+    menuButton->setPopupMode(QToolButton::InstantPopup);
+    menuButton->setMenu(m_mainMenu);
+    menuButton->setToolTip(tr("Menu"));
+    menuButton->setAccessibleName(tr("Menu"));
+    topLayout->addWidget(menuButton);
+    topLayout->addStretch();
 
-    topRow->addStretch();
+    m_statsLabel = new QLabel(tr("0 tracks, 0:00 total time, 0.0 MB"), topBar);
+    m_statsLabel->setObjectName(QStringLiteral("statsLabel"));
+    topLayout->addWidget(m_statsLabel);
+    layout->addWidget(topBar);
 
-    m_statsLabel = new QLabel(tr("0 tracks, 0:00 total time, 0.0 MB"), central);
-    topRow->addWidget(m_statsLabel);
-    layout->addLayout(topRow);
+    m_coverCache = new CoverCache(this);
+    m_trackModel = new TrackListModel(this);
+    m_trackDelegate = new AlbumTrackDelegate(m_trackModel, m_coverCache, this);
 
-    m_trackLabel = new QLabel(tr("No track loaded"), central);
-    m_trackLabel->setWordWrap(true);
-    layout->addWidget(m_trackLabel);
-
-    m_tracksTable = new QTableWidget(0, 5, central);
-    m_tracksTable->setHorizontalHeaderLabels(
-        {tr("Artist"), tr("Album"), tr("#"), tr("Title"), tr("Duration")});
-    m_tracksTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
-    m_tracksTable->setSelectionBehavior(QAbstractItemView::SelectRows);
-    m_tracksTable->setSelectionMode(QAbstractItemView::SingleSelection);
-    m_tracksTable->verticalHeader()->setVisible(false);
-    m_tracksTable->setShowGrid(false);
-    m_tracksTable->horizontalHeader()->setStretchLastSection(false);
-    m_tracksTable->horizontalHeader()->setSectionResizeMode(3, QHeaderView::Stretch);
-    connect(m_tracksTable, &QTableWidget::cellDoubleClicked, this, [this](int row, int) {
-        QTableWidgetItem *item = m_tracksTable->item(row, 0);
-        if (!item)
-            return;
-        const QString path = item->data(Qt::UserRole).toString();
-        if (!path.isEmpty())
-            loadFile(path);
-    });
-    layout->addWidget(m_tracksTable, 1);
+    m_tracksView = new QListView(central);
+    m_tracksView->setObjectName(QStringLiteral("trackListView"));
+    m_tracksView->setModel(m_trackModel);
+    m_tracksView->setItemDelegate(m_trackDelegate);
+    m_tracksView->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
+    m_tracksView->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    m_tracksView->setSelectionMode(QAbstractItemView::NoSelection);
+    m_tracksView->setUniformItemSizes(false);
+    m_tracksView->setResizeMode(QListView::Adjust);
+    m_tracksView->viewport()->setMouseTracking(true);
+    m_tracksView->setFrameShape(QFrame::NoFrame);
+    m_tracksView->viewport()->installEventFilter(this);
+    layout->addWidget(m_tracksView, 1);
 
     m_player = new AudioPlayer(this);
-
     m_transportBar = new TransportBar(m_player, central);
     layout->addWidget(m_transportBar);
 
@@ -148,6 +158,30 @@ MainWindow::MainWindow(QWidget *parent)
     m_scanProgress->hide();
     statusBar()->addPermanentWidget(m_scanProgress);
 
+    connect(m_coverCache, &CoverCache::coverReady, this, [this](const QString &) {
+        if (m_tracksView)
+            m_tracksView->viewport()->update();
+    });
+    connect(m_trackDelegate, &AlbumTrackDelegate::trackActivated, this,
+            [this](const QString &filePath, qint64 trackId) {
+                loadFile(filePath, trackId);
+            });
+    connect(m_trackDelegate, &AlbumTrackDelegate::ratingChanged, this,
+            [this](qint64 trackId, int newRating) {
+                if (!m_db.setRating(trackId, newRating)) {
+                    statusBar()->showMessage(m_db.lastError());
+                    return;
+                }
+                m_trackModel->updateTrackRating(trackId, newRating);
+            });
+    connect(m_player, &AudioPlayer::stateChanged, this,
+            [this](AudioPlayer::PlaybackState state) {
+                if (state == AudioPlayer::PlaybackState::Stopped) {
+                    m_trackDelegate->setPlayingTrackId(-1);
+                    if (m_tracksView)
+                        m_tracksView->viewport()->update();
+                }
+            });
     connect(m_player, &AudioPlayer::errorOccurred, this, [this](const QString &message) {
         statusBar()->showMessage(message);
     });
@@ -169,6 +203,8 @@ MainWindow::MainWindow(QWidget *parent)
                     statusBar()->showMessage(tr("Scan canceled"));
                     return;
                 }
+                if (m_coverCache)
+                    m_coverCache->clear();
                 reloadLibraryView();
                 QString message = tr("Scan complete: %1 added, %2 updated, %3 unchanged, %4 removed")
                     .arg(summary.added)
@@ -205,10 +241,19 @@ void MainWindow::closeEvent(QCloseEvent *event)
     QMainWindow::closeEvent(event);
 }
 
+bool MainWindow::eventFilter(QObject *watched, QEvent *event)
+{
+    if (m_tracksView && watched == m_tracksView->viewport() && event->type() == QEvent::Leave) {
+        if (m_trackDelegate)
+            m_trackDelegate->clearHover();
+        m_tracksView->viewport()->update();
+    }
+    return QMainWindow::eventFilter(watched, event);
+}
+
 void MainWindow::setOpenEnabled(bool enabled)
 {
     m_openAction->setEnabled(enabled);
-    m_openButton->setEnabled(enabled);
 }
 
 void MainWindow::updateLibraryActions(bool forceIdle)
@@ -218,9 +263,7 @@ void MainWindow::updateLibraryActions(bool forceIdle)
     const bool canAdd = dbOk && !busy;
     const bool canRescan = dbOk && !busy && !m_settings.libraryFolders().isEmpty();
 
-    m_addFolderButton->setEnabled(canAdd);
     m_addFolderAction->setEnabled(canAdd);
-    m_rescanButton->setEnabled(canRescan);
     m_rescanAction->setEnabled(canRescan);
 }
 
@@ -229,23 +272,7 @@ void MainWindow::reloadLibraryView()
     const QVector<Track> tracks = m_db.fetchAllTracks();
     const LibraryStats stats = m_db.fetchStats();
 
-    m_tracksTable->setUpdatesEnabled(false);
-    m_tracksTable->setRowCount(tracks.size());
-    for (int row = 0; row < tracks.size(); ++row) {
-        const Track &track = tracks.at(row);
-        const QString artist = !track.albumArtist.isEmpty() ? track.albumArtist : track.artist;
-        const QString title = !track.title.isEmpty() ? track.title : track.fileName;
-        const QString trackNo = track.trackNo ? QString::number(*track.trackNo) : QString();
-
-        auto *artistItem = new QTableWidgetItem(artist);
-        artistItem->setData(Qt::UserRole, track.path);
-        m_tracksTable->setItem(row, 0, artistItem);
-        m_tracksTable->setItem(row, 1, new QTableWidgetItem(track.album));
-        m_tracksTable->setItem(row, 2, new QTableWidgetItem(trackNo));
-        m_tracksTable->setItem(row, 3, new QTableWidgetItem(title));
-        m_tracksTable->setItem(row, 4, new QTableWidgetItem(formatDuration(track.durationSec)));
-    }
-    m_tracksTable->setUpdatesEnabled(true);
+    m_trackModel->setTracks(tracks);
 
     m_statsLabel->setText(tr("%1 tracks, %2 total time, %3 MB")
         .arg(stats.trackCount)
@@ -294,11 +321,14 @@ void MainWindow::openFileDialog()
     loadFile(filePath);
 }
 
-void MainWindow::loadFile(const QString &filePath)
+void MainWindow::loadFile(const QString &filePath, qint64 trackId)
 {
     const QString label = formatTrackLabel(filePath);
-    m_trackLabel->setText(label);
     setWindowTitle(label + QStringLiteral(" \u2014 Shriek"));
     statusBar()->clearMessage();
+    if (m_trackDelegate)
+        m_trackDelegate->setPlayingTrackId(trackId);
+    if (m_tracksView)
+        m_tracksView->viewport()->update();
     m_player->loadFile(filePath);
 }

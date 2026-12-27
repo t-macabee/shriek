@@ -2,6 +2,7 @@
 
 #include <QMetaType>
 #include <QString>
+#include <QVector>
 #include <QtGlobal>
 
 #include <optional>
@@ -42,6 +43,17 @@ struct ScanSummary
     int removed = 0;
     int errors = 0;
     bool canceled = false;
+};
+
+struct AlbumGroup
+{
+    QString key;
+    QString displayArtist;
+    QString album;
+    std::optional<int> year;
+    QString dirPath;
+    QString sampleTrackPath;
+    QVector<Track> tracks;
 };
 
 Q_DECLARE_METATYPE(ScanSummary)

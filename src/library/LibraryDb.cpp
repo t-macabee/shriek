@@ -6,6 +6,8 @@
 #include <QStandardPaths>
 #include <QtDebug>
 
+#include <algorithm>
+
 #include <sqlite3.h>
 
 namespace {
@@ -361,6 +363,29 @@ QVector<Track> LibraryDb::fetchAllTracks() const
     }
 
     return tracks;
+}
+
+bool LibraryDb::setRating(qint64 trackId, int rating)
+{
+    if (!m_db) {
+        m_lastError = QStringLiteral("SQLite connection is not open");
+        return false;
+    }
+
+    Statement st;
+    if (sqlite3_prepare_v2(m_db, "UPDATE tracks SET rating = ?1 WHERE id = ?2;", -1, &st.stmt, nullptr) != SQLITE_OK) {
+        captureError();
+        return false;
+    }
+
+    const int clamped = std::clamp(rating, 0, 5);
+    sqlite3_bind_int(st.stmt, 1, clamped);
+    sqlite3_bind_int64(st.stmt, 2, trackId);
+    if (sqlite3_step(st.stmt) != SQLITE_DONE) {
+        captureError();
+        return false;
+    }
+    return true;
 }
 
 LibraryStats LibraryDb::fetchStats() const

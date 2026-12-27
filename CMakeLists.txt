@@ -20,6 +20,8 @@ qt_add_executable(shriek
     src/app/MainWindow.cpp
     src/app/Settings.h
     src/app/Settings.cpp
+    src/app/Theme.h
+    src/app/Theme.cpp
     src/audio/AudioPlayer.h
     src/audio/AudioPlayer.cpp
     src/library/Track.h
@@ -27,6 +29,12 @@ qt_add_executable(shriek
     src/library/LibraryDb.cpp
     src/library/LibraryScanner.h
     src/library/LibraryScanner.cpp
+    src/library/CoverCache.h
+    src/library/CoverCache.cpp
+    src/ui/TrackListModel.h
+    src/ui/TrackListModel.cpp
+    src/ui/AlbumTrackDelegate.h
+    src/ui/AlbumTrackDelegate.cpp
     src/ui/TransportBar.h
     src/ui/TransportBar.cpp
 )

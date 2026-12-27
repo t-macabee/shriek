@@ -44,6 +44,7 @@ public:
 
     QVector<Track> fetchAllTracks() const;
     LibraryStats fetchStats() const;
+    bool setRating(qint64 trackId, int rating);
 
 private:
     bool exec(const char *sql);

@@ -1,0 +1,34 @@
+#pragma once
+
+#include <QStyledItemDelegate>
+
+class CoverCache;
+class TrackListModel;
+
+class AlbumTrackDelegate final : public QStyledItemDelegate
+{
+    Q_OBJECT
+
+public:
+    explicit AlbumTrackDelegate(TrackListModel *model, CoverCache *covers, QObject *parent = nullptr);
+
+    void paint(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const override;
+    QSize sizeHint(const QStyleOptionViewItem &option, const QModelIndex &index) const override;
+    bool editorEvent(QEvent *event, QAbstractItemModel *model,
+                     const QStyleOptionViewItem &option, const QModelIndex &index) override;
+
+    void setPlayingTrackId(qint64 trackId);
+    qint64 playingTrackId() const { return m_playingTrackId; }
+    void clearHover();
+
+signals:
+    void trackActivated(const QString &filePath, qint64 trackId);
+    void ratingChanged(qint64 trackId, int newRating);
+
+private:
+    TrackListModel *m_model = nullptr;
+    CoverCache *m_covers = nullptr;
+    qint64 m_playingTrackId = -1;
+    qint64 m_selectedTrackId = -1;
+    qint64 m_hoveredTrackId = -1;
+};
