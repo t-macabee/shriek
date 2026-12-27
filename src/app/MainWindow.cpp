@@ -29,6 +29,8 @@
 #include <QVBoxLayout>
 #include <QWidget>
 
+#include <array>
+
 #include <taglib/fileref.h>
 #include <taglib/tag.h>
 
@@ -37,6 +39,7 @@
 #include "library/CoverCache.h"
 #include "library/LibraryScanner.h"
 #include "ui/AlbumTrackDelegate.h"
+#include "ui/EqualizerDialog.h"
 #include "ui/FoldersDialog.h"
 #include "ui/LibraryTreeModel.h"
 #include "ui/PlaylistTracksModel.h"
@@ -557,6 +560,21 @@ MainWindow::MainWindow(QWidget *parent)
         m_settings.setRepeat(enabled);
         syncNextQueuedFile();
     });
+    connect(m_transportBar, &TransportBar::equalizerClicked, this, [this]() {
+        EqualizerDialog dialog(m_settings.isEqualizerEnabled(),
+                               m_settings.equalizerPreampDb(),
+                               m_settings.equalizerGainsDb(),
+                               this);
+        connect(&dialog, &EqualizerDialog::equalizerChanged, this,
+                [this](bool enabled, double preampDb, const std::array<double, 10> &gainsDb) {
+                    m_settings.setEqualizerEnabled(enabled);
+                    m_settings.setEqualizerPreampDb(preampDb);
+                    m_settings.setEqualizerGainsDb(gainsDb);
+                    m_player->setEqualizer(enabled, preampDb, gainsDb);
+                    m_transportBar->setEqualizerActive(enabled);
+                });
+        dialog.exec();
+    });
 
     m_scanner = new LibraryScanner(this);
     connect(m_scanner, &LibraryScanner::scanProgress, this,
@@ -600,6 +618,10 @@ MainWindow::MainWindow(QWidget *parent)
         setOpenEnabled(false);
         m_transportBar->setEnabled(false);
     }
+
+    const bool eqEnabled = m_settings.isEqualizerEnabled();
+    m_player->setEqualizer(eqEnabled, m_settings.equalizerPreampDb(), m_settings.equalizerGainsDb());
+    m_transportBar->setEqualizerActive(eqEnabled);
 
     m_player->setVolume(m_settings.volume());
     m_player->setMuted(m_settings.isMuted());

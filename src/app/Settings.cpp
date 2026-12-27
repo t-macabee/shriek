@@ -3,6 +3,7 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QSettings>
+#include <QVariantList>
 
 #include <algorithm>
 
@@ -13,6 +14,9 @@ const QString kVolumeKey = QStringLiteral("audio/volume");
 const QString kMutedKey = QStringLiteral("audio/muted");
 const QString kShuffleKey = QStringLiteral("playback/shuffle");
 const QString kRepeatKey = QStringLiteral("playback/repeat");
+const QString kEqualizerEnabledKey = QStringLiteral("audio/eq_enabled");
+const QString kEqualizerPreampKey = QStringLiteral("audio/eq_preamp");
+const QString kEqualizerBandsKey = QStringLiteral("audio/eq_bands");
 const QString kWindowGeometryKey = QStringLiteral("window/geometry");
 
 }
@@ -105,6 +109,53 @@ void Settings::setRepeat(bool enabled)
 {
     QSettings settings;
     settings.setValue(kRepeatKey, enabled);
+}
+
+bool Settings::isEqualizerEnabled() const
+{
+    QSettings settings;
+    return settings.value(kEqualizerEnabledKey, false).toBool();
+}
+
+void Settings::setEqualizerEnabled(bool enabled)
+{
+    QSettings settings;
+    settings.setValue(kEqualizerEnabledKey, enabled);
+}
+
+double Settings::equalizerPreampDb() const
+{
+    QSettings settings;
+    return std::clamp(settings.value(kEqualizerPreampKey, 0.0).toDouble(), -12.0, 12.0);
+}
+
+void Settings::setEqualizerPreampDb(double db)
+{
+    QSettings settings;
+    settings.setValue(kEqualizerPreampKey, std::clamp(db, -12.0, 12.0));
+}
+
+std::array<double, 10> Settings::equalizerGainsDb() const
+{
+    QSettings settings;
+    const QVariantList stored = settings.value(kEqualizerBandsKey).toList();
+    std::array<double, 10> gains{};
+    for (int i = 0; i < 10; ++i) {
+        const double gain = i < stored.size() ? stored.at(i).toDouble() : 0.0;
+        gains[static_cast<size_t>(i)] = std::clamp(gain, -12.0, 12.0);
+    }
+    return gains;
+}
+
+void Settings::setEqualizerGainsDb(const std::array<double, 10> &gainsDb)
+{
+    QVariantList stored;
+    stored.reserve(10);
+    for (const double gain : gainsDb)
+        stored.append(std::clamp(gain, -12.0, 12.0));
+
+    QSettings settings;
+    settings.setValue(kEqualizerBandsKey, stored);
 }
 
 QByteArray Settings::windowGeometry() const

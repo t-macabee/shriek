@@ -3,6 +3,7 @@
 #include <QByteArray>
 #include <QFile>
 #include <QMetaObject>
+#include <QStringList>
 
 #include <algorithm>
 #include <cmath>
@@ -313,4 +314,40 @@ void AudioPlayer::setMuted(bool muted)
 
     int flag = muted ? 1 : 0;
     mpv_set_property_async(m_mpv, 0, "mute", MPV_FORMAT_FLAG, &flag);
+}
+
+void AudioPlayer::setEqualizer(bool enabled, double preampDb, const std::array<double, 10> &gainsDb)
+{
+    if (!m_mpv)
+        return;
+
+    static constexpr std::array<double, 10> kFrequencies = {
+        31.5, 63, 125, 250, 500, 1000, 2000, 4000, 8000, 16000
+    };
+
+    QString filterSpec;
+    if (enabled) {
+        QStringList parts;
+        const double preamp = std::clamp(preampDb, -12.0, 12.0);
+        if (std::abs(preamp) >= 0.05) {
+            parts.append(QStringLiteral("volume=volume=%1dB")
+                             .arg(QString::number(preamp, 'f', 1)));
+        }
+        for (int i = 0; i < 10; ++i) {
+            const double gain = std::clamp(gainsDb[static_cast<size_t>(i)], -12.0, 12.0);
+            if (std::abs(gain) < 0.05)
+                continue;
+            parts.append(QStringLiteral("equalizer=f=%1:width_type=o:w=1:g=%2")
+                             .arg(QString::number(kFrequencies[static_cast<size_t>(i)]))
+                             .arg(QString::number(gain, 'f', 1)));
+        }
+        if (!parts.isEmpty())
+            filterSpec = QStringLiteral("lavfi=[%1]").arg(parts.join(QLatin1Char(',')));
+    }
+
+    const QByteArray utf8 = filterSpec.toUtf8();
+    const char *cstr = utf8.constData();
+    const int status = mpv_set_property_async(m_mpv, 0, "af", MPV_FORMAT_STRING, &cstr);
+    if (status < 0)
+        emit errorOccurred(QString::fromUtf8(mpv_error_string(status)));
 }

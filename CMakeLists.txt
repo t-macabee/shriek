@@ -47,6 +47,8 @@ qt_add_executable(shriek
     src/ui/PlaylistTracksModel.cpp
     src/ui/TransportBar.h
     src/ui/TransportBar.cpp
+    src/ui/EqualizerDialog.h
+    src/ui/EqualizerDialog.cpp
     src/ui/FoldersDialog.h
     src/ui/FoldersDialog.cpp
 )

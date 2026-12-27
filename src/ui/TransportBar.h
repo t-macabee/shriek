@@ -17,12 +17,14 @@ public:
 
     void setShuffleChecked(bool enabled);
     void setRepeatChecked(bool enabled);
+    void setEqualizerActive(bool active);
 
 signals:
     void previousClicked();
     void nextClicked();
     void shuffleToggled(bool enabled);
     void repeatToggled(bool enabled);
+    void equalizerClicked();
 
 private:
     QString formatTime(double seconds) const;
@@ -31,6 +33,7 @@ private:
 
     AudioPlayer *m_player = nullptr;
     QSlider *m_seekSlider = nullptr;
+    QPushButton *m_eqButton = nullptr;
     QPushButton *m_shuffleButton = nullptr;
     QPushButton *m_repeatButton = nullptr;
     QPushButton *m_prevButton = nullptr;

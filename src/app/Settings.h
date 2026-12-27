@@ -4,6 +4,8 @@
 #include <QString>
 #include <QStringList>
 
+#include <array>
+
 class Settings final
 {
 public:
@@ -23,6 +25,15 @@ public:
 
     bool isRepeat() const;
     void setRepeat(bool enabled);
+
+    bool isEqualizerEnabled() const;
+    void setEqualizerEnabled(bool enabled);
+
+    double equalizerPreampDb() const;
+    void setEqualizerPreampDb(double db);
+
+    std::array<double, 10> equalizerGainsDb() const;
+    void setEqualizerGainsDb(const std::array<double, 10> &gainsDb);
 
     QByteArray windowGeometry() const;
     void setWindowGeometry(const QByteArray &geometry);

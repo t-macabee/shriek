@@ -250,6 +250,29 @@ QDialog QPushButton:hover {
 QDialog QPushButton:disabled {
     color: #6f6f6f;
 }
+#equalizerDialog QSlider::groove:vertical {
+    width: 3px;
+    background: #4a4a4a;
+    border: none;
+}
+#equalizerDialog QSlider::sub-page:vertical {
+    background: #4a4a4a;
+}
+#equalizerDialog QSlider::add-page:vertical {
+    background: #d8d8d8;
+}
+#equalizerDialog QSlider::handle:vertical {
+    width: 12px;
+    height: 8px;
+    margin: 0 -5px;
+    border-radius: 3px;
+    background: #e6e6e6;
+    border: none;
+}
+#equalizerDialog QLabel {
+    color: #b5b5b5;
+    font-size: 11px;
+}
 )QSS";
 
 }

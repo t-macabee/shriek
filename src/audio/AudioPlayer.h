@@ -3,6 +3,8 @@
 #include <QObject>
 #include <QString>
 
+#include <array>
+
 struct mpv_handle;
 struct mpv_event;
 
@@ -44,6 +46,7 @@ public slots:
     void seekSeconds(double seconds);
     void setVolume(int volume);
     void setMuted(bool muted);
+    void setEqualizer(bool enabled, double preampDb, const std::array<double, 10> &gainsDb);
     void setNextFile(const QString &filePath);
 
 signals:

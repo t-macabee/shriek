@@ -24,6 +24,7 @@ enum class IconKind {
     Next,
     Shuffle,
     Repeat,
+    Equalizer,
     Volume,
     Muted
 };
@@ -42,6 +43,8 @@ QIcon makeTransportIcon(IconKind kind, int logicalSize, bool active = true)
     QColor color(QStringLiteral("#e0e0e0"));
     if (kind == IconKind::Shuffle || kind == IconKind::Repeat)
         color = active ? QColor(QStringLiteral("#ffffff")) : QColor(QStringLiteral("#7f7f7f"));
+    else if (kind == IconKind::Equalizer)
+        color = active ? QColor(QStringLiteral("#e0e0e0")) : QColor(QStringLiteral("#9a9a9a"));
     painter.setBrush(color);
     painter.setPen(Qt::NoPen);
 
@@ -102,6 +105,24 @@ QIcon makeTransportIcon(IconKind kind, int logicalSize, bool active = true)
         line(0.76, 0.64, 0.26, 0.64);
         line(0.26, 0.64, 0.38, 0.53);
         line(0.26, 0.64, 0.38, 0.75);
+    } else if (kind == IconKind::Equalizer) {
+        const qreal xs[3] = {0.22, 0.50, 0.78};
+        const qreal notchYs[3] = {0.32, 0.60, 0.44};
+        const qreal barWidth = s * 0.11;
+        const qreal notchWidth = s * 0.26;
+        const qreal notchHeight = s * 0.11;
+        for (int i = 0; i < 3; ++i) {
+            painter.drawRect(QRectF(s * xs[i] - barWidth / 2.0,
+                                    s * 0.14,
+                                    barWidth,
+                                    s * 0.72));
+        }
+        for (int i = 0; i < 3; ++i) {
+            painter.drawRect(QRectF(s * xs[i] - notchWidth / 2.0,
+                                    s * notchYs[i] - notchHeight / 2.0,
+                                    notchWidth,
+                                    notchHeight));
+        }
     } else {
         QPolygonF speaker;
         speaker << QPointF(s * 0.08, s * 0.37)
@@ -152,6 +173,13 @@ TransportBar::TransportBar(AudioPlayer *player, QWidget *parent)
     m_seekSlider->setRange(0, 1000);
     m_seekSlider->setEnabled(false);
     m_seekSlider->setFixedHeight(14);
+
+    m_eqButton = new QPushButton(this);
+    m_eqButton->setFixedSize(28, 28);
+    m_eqButton->setIconSize(QSize(16, 16));
+    m_eqButton->setIcon(makeTransportIcon(IconKind::Equalizer, 16, false));
+    m_eqButton->setToolTip(tr("Equalizer"));
+    m_eqButton->setAccessibleName(tr("Equalizer"));
 
     m_shuffleButton = new QPushButton(this);
     m_shuffleButton->setCheckable(true);
@@ -217,6 +245,7 @@ TransportBar::TransportBar(AudioPlayer *player, QWidget *parent)
     auto *bottomRow = new QHBoxLayout;
     bottomRow->setContentsMargins(14, 2, 14, 2);
     bottomRow->setSpacing(6);
+    bottomRow->addWidget(m_eqButton);
     bottomRow->addWidget(m_shuffleButton);
     bottomRow->addWidget(m_repeatButton);
     bottomRow->addWidget(m_timeLabel);
@@ -240,6 +269,9 @@ TransportBar::TransportBar(AudioPlayer *player, QWidget *parent)
     layout->addLayout(seekRow);
     layout->addLayout(bottomRow);
 
+    connect(m_eqButton, &QPushButton::clicked, this, [this]() {
+        emit equalizerClicked();
+    });
     connect(m_prevButton, &QPushButton::clicked, this, [this]() {
         emit previousClicked();
     });
@@ -344,6 +376,11 @@ void TransportBar::setRepeatChecked(bool enabled)
     const QSignalBlocker blocker(m_repeatButton);
     m_repeatButton->setChecked(enabled);
     m_repeatButton->setIcon(makeTransportIcon(IconKind::Repeat, 16, enabled));
+}
+
+void TransportBar::setEqualizerActive(bool active)
+{
+    m_eqButton->setIcon(makeTransportIcon(IconKind::Equalizer, 16, active));
 }
 
 QString TransportBar::formatTime(double seconds) const
