@@ -1,0 +1,72 @@
+#pragma once
+
+#include <QObject>
+#include <QString>
+
+struct mpv_handle;
+struct mpv_event;
+
+class AudioPlayer final : public QObject
+{
+    Q_OBJECT
+
+public:
+    enum class PlaybackState {
+        Stopped,
+        Playing,
+        Paused
+    };
+    Q_ENUM(PlaybackState)
+
+    explicit AudioPlayer(QObject *parent = nullptr);
+    ~AudioPlayer() override;
+
+    AudioPlayer(const AudioPlayer &) = delete;
+    AudioPlayer &operator=(const AudioPlayer &) = delete;
+    AudioPlayer(AudioPlayer &&) = delete;
+    AudioPlayer &operator=(AudioPlayer &&) = delete;
+
+    bool initialize();
+
+    PlaybackState state() const { return m_state; }
+    QString currentFile() const { return m_currentFile; }
+    double positionSeconds() const { return m_position; }
+    double durationSeconds() const { return m_duration; }
+    int volume() const { return m_volume; }
+    bool isMuted() const { return m_muted; }
+
+public slots:
+    void loadFile(const QString &filePath);
+    void play();
+    void pause();
+    void togglePlayPause();
+    void stop();
+    void seekSeconds(double seconds);
+    void setVolume(int volume);
+    void setMuted(bool muted);
+
+signals:
+    void stateChanged(AudioPlayer::PlaybackState state);
+    void positionChanged(double seconds);
+    void durationChanged(double seconds);
+    void volumeChanged(int volume);
+    void mutedChanged(bool muted);
+    void trackEnded();
+    void errorOccurred(const QString &message);
+
+private:
+    void drainEvents();
+    void handleEvent(const mpv_event *event);
+    void updateState();
+    void sendCommandAsync(const char *const *args);
+
+    mpv_handle *m_mpv = nullptr;
+    PlaybackState m_state = PlaybackState::Stopped;
+    QString m_currentFile;
+    double m_position = 0.0;
+    double m_duration = 0.0;
+    int m_volume = 80;
+    bool m_muted = false;
+    bool m_paused = false;
+    bool m_idleActive = true;
+};

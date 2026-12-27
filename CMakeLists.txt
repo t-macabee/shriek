@@ -1,0 +1,41 @@
+cmake_minimum_required(VERSION 3.21)
+project(shriek LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+find_package(Qt6 6.5 REQUIRED COMPONENTS Core Gui Widgets)
+find_package(PkgConfig REQUIRED)
+
+pkg_check_modules(MPV REQUIRED IMPORTED_TARGET mpv)
+pkg_check_modules(TAGLIB REQUIRED IMPORTED_TARGET taglib)
+pkg_check_modules(SQLITE3 REQUIRED IMPORTED_TARGET sqlite3)
+
+qt_standard_project_setup()
+
+qt_add_executable(shriek
+    src/main.cpp
+    src/app/MainWindow.h
+    src/app/MainWindow.cpp
+    src/audio/AudioPlayer.h
+    src/audio/AudioPlayer.cpp
+    src/ui/TransportBar.h
+    src/ui/TransportBar.cpp
+)
+
+target_include_directories(shriek PRIVATE src)
+
+target_link_libraries(shriek
+    PRIVATE
+        Qt6::Core
+        Qt6::Gui
+        Qt6::Widgets
+        PkgConfig::MPV
+        PkgConfig::TAGLIB
+        PkgConfig::SQLITE3
+)
+
+install(TARGETS shriek
+    RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+)

@@ -1,0 +1,4 @@
+build/
+.qtcreator/
+.agents/
+CMakeLists.txt.user*
