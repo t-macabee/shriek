@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.t_macabee.Shriek</id>
+  <metadata_license>MIT</metadata_license>
+  <project_license>MIT</project_license>
+
+  <name>Shriek</name>
+  <summary>Lean native Linux desktop music player</summary>
+
+  <description>
+    <p>
+      Shriek is a fast, lean, native Linux desktop music player written in C++20
+      and Qt 6 Widgets, inspired by Winyl's minimalism and layout.
+    </p>
+    <ul>
+      <li>Gapless playback through libmpv with a 10-band equalizer and preamp</li>
+      <li>Incremental background library scanning into a single SQLite database</li>
+      <li>Album-grouped track view with asynchronous cover art lookup and ratings</li>
+      <li>NOW PLAYING queue, live search, simple playlists, and MPRIS2 media controls</li>
+    </ul>
+  </description>
+
+  <launchable type="desktop-id">io.github.t_macabee.Shriek.desktop</launchable>
+
+  <url type="homepage">https://github.com/t-macabee/shriek</url>
+  <url type="bugtracker">https://github.com/t-macabee/shriek/issues</url>
+
+  <categories>
+    <category>AudioVideo</category>
+    <category>Audio</category>
+    <category>Player</category>
+  </categories>
+
+  <screenshots>
+    <screenshot type="default">
+      <caption>Album-grouped music library view</caption>
+      <image type="source">https://raw.githubusercontent.com/t-macabee/shriek/main/screenshot.png</image>
+    </screenshot>
+  </screenshots>
+
+  <releases>
+    <release version="0.1.0" date="2026-12-29">
+      <description>
+        <p>Initial release of Shriek with playback, equalizer, library scanning, playlists, and desktop integration.</p>
+      </description>
+    </release>
+  </releases>
+
+  <content_rating type="oars-1.1"/>
+</component>

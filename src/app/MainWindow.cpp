@@ -3,6 +3,9 @@
 #include <QAction>
 #include <QActionGroup>
 #include <QCloseEvent>
+#include <QDir>
+#include <QDragEnterEvent>
+#include <QDropEvent>
 #include <QEvent>
 #include <QFile>
 #include <QFileDialog>
@@ -17,6 +20,7 @@
 #include <QListView>
 #include <QMenu>
 #include <QMessageBox>
+#include <QMimeData>
 #include <QPainter>
 #include <QPen>
 #include <QPixmap>
@@ -28,18 +32,22 @@
 #include <QStatusBar>
 #include <QTimer>
 #include <QToolButton>
+#include <QUrl>
 #include <QVBoxLayout>
 #include <QWidget>
 
 #include <algorithm>
 #include <array>
 
+#include <sqlite3.h>
 #include <taglib/fileref.h>
 #include <taglib/tag.h>
+#include <taglib/tversionnumber.h>
 
 #include "app/Theme.h"
 #include "audio/AudioPlayer.h"
 #include "desktop/MprisService.h"
+#include "library/AudioFileFilter.h"
 #include "library/CoverCache.h"
 #include "library/LibraryScanner.h"
 #include "ui/AlbumTrackDelegate.h"
@@ -125,6 +133,7 @@ MainWindow::MainWindow(QWidget *parent)
     setWindowTitle(QStringLiteral("Shriek"));
     resize(980, 620);
     setMinimumSize(680, 420);
+    setAcceptDrops(true);
     const QByteArray geometry = m_settings.windowGeometry();
     if (!geometry.isEmpty())
         restoreGeometry(geometry);
@@ -143,6 +152,11 @@ MainWindow::MainWindow(QWidget *parent)
 
     m_rescanAction = m_mainMenu->addAction(tr("Rescan Library"));
     connect(m_rescanAction, &QAction::triggered, this, &MainWindow::startScan);
+
+    m_mainMenu->addSeparator();
+
+    QAction *aboutAction = m_mainMenu->addAction(tr("&About Shriek"));
+    connect(aboutAction, &QAction::triggered, this, &MainWindow::showAbout);
 
     m_mainMenu->addSeparator();
 
@@ -438,6 +452,8 @@ MainWindow::MainWindow(QWidget *parent)
         if (!track)
             return;
         const Track selectedTrack = *track;
+        if (selectedTrack.id <= 0)
+            return;
         QMenu menu(this);
         QMenu *addMenu = menu.addMenu(tr("Add to Playlist"));
         for (const Playlist &playlist : m_playlists) {
@@ -542,10 +558,16 @@ MainWindow::MainWindow(QWidget *parent)
                     m_player->setNextFile(QString());
                     refreshNowPlayingIfActive();
                     loadFile(filePath, trackId);
+                    m_mpris->setTrack(nullptr, formatTrackLabel(filePath), QString());
                 }
             });
     connect(m_trackDelegate, &AlbumTrackDelegate::ratingChanged, this,
             [this](qint64 trackId, int newRating) {
+                if (trackId <= 0) {
+                    statusBar()->showMessage(tr("Ratings are only available for library tracks"));
+                    updateStatusBarVisibility(true);
+                    return;
+                }
                 if (!m_db.setRating(trackId, newRating)) {
                     statusBar()->showMessage(m_db.lastError());
                     return;
@@ -729,6 +751,54 @@ void MainWindow::closeEvent(QCloseEvent *event)
     if (m_scanner)
         m_scanner->cancelAndWait();
     QMainWindow::closeEvent(event);
+}
+
+void MainWindow::dragEnterEvent(QDragEnterEvent *event)
+{
+    if (!event->mimeData() || !event->mimeData()->hasUrls()) {
+        event->ignore();
+        return;
+    }
+
+    for (const QUrl &url : event->mimeData()->urls()) {
+        if (!url.isLocalFile())
+            continue;
+        const QString path = url.toLocalFile();
+        const QFileInfo info(path);
+        if (info.isDir() || (info.isFile() && AudioFileFilter::isSupportedAudioFile(path))) {
+            event->acceptProposedAction();
+            return;
+        }
+    }
+    event->ignore();
+}
+
+void MainWindow::dropEvent(QDropEvent *event)
+{
+    if (!event->mimeData() || !event->mimeData()->hasUrls()) {
+        event->ignore();
+        return;
+    }
+
+    QStringList paths;
+    for (const QUrl &url : event->mimeData()->urls()) {
+        if (!url.isLocalFile())
+            continue;
+        const QString path = QDir::cleanPath(QFileInfo(url.toLocalFile()).absoluteFilePath());
+        const QFileInfo info(path);
+        if (info.isDir() || (info.isFile() && AudioFileFilter::isSupportedAudioFile(path)))
+            paths.append(path);
+    }
+
+    if (paths.isEmpty()) {
+        event->ignore();
+        return;
+    }
+
+    event->acceptProposedAction();
+    QTimer::singleShot(0, this, [this, paths]() {
+        openExternalFiles(paths);
+    });
 }
 
 bool MainWindow::eventFilter(QObject *watched, QEvent *event)
@@ -1065,7 +1135,36 @@ void MainWindow::addLibraryFolder()
     if (dir.isEmpty())
         return;
 
-    m_settings.addLibraryFolder(dir);
+    addLibraryFolderPath(dir, false);
+}
+
+void MainWindow::addLibraryFolderPath(const QString &folderPath, bool confirm)
+{
+    const QString normalized = QDir::cleanPath(QFileInfo(folderPath).absoluteFilePath());
+    if (!QFileInfo(normalized).isDir())
+        return;
+
+    const QStringList folders = m_settings.libraryFolders();
+    for (const QString &entry : folders) {
+        if (QDir::cleanPath(entry) == normalized) {
+            statusBar()->showMessage(tr("Folder is already in your library"));
+            updateStatusBarVisibility(true);
+            return;
+        }
+    }
+
+    if (confirm) {
+        const QMessageBox::StandardButton answer = QMessageBox::question(
+            this,
+            tr("Add Music Folder"),
+            tr("Add \"%1\" to your music library?").arg(normalized),
+            QMessageBox::Yes | QMessageBox::No,
+            QMessageBox::Yes);
+        if (answer != QMessageBox::Yes)
+            return;
+    }
+
+    m_settings.addLibraryFolder(normalized);
     updateLibraryActions();
     startScan();
 }
@@ -1136,13 +1235,94 @@ void MainWindow::updateStatusBarVisibility(bool hasMessage)
     statusBar()->setVisible(hasMessage || scanning);
 }
 
+void MainWindow::openExternalFiles(const QStringList &paths)
+{
+    QStringList audioFiles;
+    bool handledDirectory = false;
+    for (const QString &rawPath : paths) {
+        if (rawPath.isEmpty())
+            continue;
+        const QString normalized = QDir::cleanPath(QFileInfo(rawPath).absoluteFilePath());
+        const QFileInfo info(normalized);
+        if (info.isDir()) {
+            handledDirectory = true;
+            addLibraryFolderPath(normalized, true);
+            continue;
+        }
+        if (info.isFile() && AudioFileFilter::isSupportedAudioFile(normalized))
+            audioFiles.append(normalized);
+    }
+
+    if (audioFiles.isEmpty()) {
+        if (!paths.isEmpty() && !handledDirectory) {
+            statusBar()->showMessage(tr("No supported audio files to open"));
+            updateStatusBarVisibility(true);
+        }
+        return;
+    }
+
+    QVector<Track> tracks;
+    tracks.reserve(audioFiles.size());
+    qint64 externalId = -2;
+    for (const QString &filePath : audioFiles) {
+        Track track;
+        bool found = false;
+        for (const Track &existing : m_allTracks) {
+            if (existing.path == filePath) {
+                track = existing;
+                found = true;
+                break;
+            }
+        }
+        if (!found) {
+            const QFileInfo info(filePath);
+            track.id = externalId--;
+            track.path = filePath;
+            track.dirPath = info.absolutePath();
+            track.fileName = info.fileName();
+            track.fileSize = info.size();
+            track.mtimeSec = info.lastModified().toSecsSinceEpoch();
+        }
+        tracks.append(track);
+    }
+
+    m_queue.clear();
+    m_player->setNextFile(QString());
+    m_queue.setQueue(tracks, 0);
+    refreshNowPlayingIfActive();
+    playTrack(tracks.first());
+}
+
+void MainWindow::showAbout()
+{
+    const QString qtVersion = QString::fromLatin1(qVersion());
+    const QString mpvVersion = m_player ? m_player->libmpvVersion() : QStringLiteral("unavailable");
+    const QString taglibVersion = QString::fromStdString(
+        TagLib::runtimeVersion().toString().to8Bit(true));
+    const QString sqliteVersion = QString::fromUtf8(sqlite3_libversion());
+
+    const QString text = tr(
+        "<h3>Shriek %1</h3>"
+        "<p>Lean native Linux desktop music player.</p>"
+        "<p>Licensed under the MIT License.</p>"
+        "<p>Repository: <a href=\"https://github.com/t-macabee/shriek\">"
+        "https://github.com/t-macabee/shriek</a></p>"
+        "<p><b>Runtime versions</b><br>"
+        "Qt %2<br>"
+        "libmpv %3<br>"
+        "TagLib %4<br>"
+        "SQLite %5</p>")
+        .arg(QStringLiteral(SHRIEK_VERSION), qtVersion, mpvVersion, taglibVersion, sqliteVersion);
+    QMessageBox::about(this, tr("About Shriek"), text);
+}
+
 void MainWindow::openFileDialog()
 {
     const QString filePath = QFileDialog::getOpenFileName(
         this,
         tr("Open Audio File"),
         QString(),
-        tr("Audio Files (*.mp3 *.flac *.ogg *.oga *.opus *.m4a *.aac *.wav *.aiff *.aif *.wv *.ape *.mpc *.tta *.wma *.asf *.spx);;All Files (*)"));
+        AudioFileFilter::openFileDialogFilter());
     if (filePath.isEmpty())
         return;
 
@@ -1150,6 +1330,7 @@ void MainWindow::openFileDialog()
     m_player->setNextFile(QString());
     refreshNowPlayingIfActive();
     loadFile(filePath, -1);
+    m_mpris->setTrack(nullptr, formatTrackLabel(filePath), QString());
 }
 
 void MainWindow::loadFile(const QString &filePath, qint64 trackId)
@@ -1163,15 +1344,16 @@ void MainWindow::loadFile(const QString &filePath, qint64 trackId)
         m_playlistModel->setPlayingTrackId(trackId);
     if (m_tracksView)
         m_tracksView->viewport()->update();
-    if (trackId < 0)
-        m_mpris->setTrack(nullptr, label, QString());
     m_player->loadFile(filePath);
 }
 
 void MainWindow::playTrack(const Track &track)
 {
     loadFile(track.path, track.id);
-    m_mpris->setTrack(&track, formatTrackLabel(track.path), QString());
+    if (track.id > 0)
+        m_mpris->setTrack(&track, formatTrackLabel(track.path), QString());
+    else
+        m_mpris->setTrack(nullptr, formatTrackLabel(track.path), QString());
     m_coverCache->resolveArtUrlAsync(track.dirPath, track.path);
     syncNextQueuedFile();
 }
@@ -1187,6 +1369,9 @@ void MainWindow::updateActiveTrackUi(const Track &track)
         m_playlistModel->setPlayingTrackId(track.id);
     if (m_tracksView)
         m_tracksView->viewport()->update();
-    m_mpris->setTrack(&track, label, QString());
+    if (track.id > 0)
+        m_mpris->setTrack(&track, label, QString());
+    else
+        m_mpris->setTrack(nullptr, label, QString());
     m_coverCache->resolveArtUrlAsync(track.dirPath, track.path);
 }

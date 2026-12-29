@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Shriek
+Comment=Lean native Linux music player
+Exec=shriek %F
+Icon=io.github.t_macabee.Shriek
+Terminal=false
+Categories=AudioVideo;Audio;Player;
+Keywords=music;audio;player;mp3;flac;equalizer;
+MimeType=audio/mpeg;audio/flac;audio/ogg;audio/opus;audio/x-opus+ogg;audio/mp4;audio/x-m4b;audio/x-m4r;audio/aac;audio/wav;audio/x-wav;audio/vnd.wave;audio/x-aiff;audio/x-wavpack;audio/x-ape;audio/x-musepack;audio/x-tta;audio/x-ms-wma;application/vnd.ms-asf;audio/x-speex;audio/x-speex+ogg;

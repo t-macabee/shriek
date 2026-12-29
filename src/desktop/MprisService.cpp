@@ -47,7 +47,7 @@ public:
     bool canRaise() const { return true; }
     bool hasTrackList() const { return false; }
     QString identity() const { return QStringLiteral("Shriek"); }
-    QString desktopEntry() const { return QStringLiteral("shriek"); }
+    QString desktopEntry() const { return QStringLiteral("io.github.t_macabee.Shriek"); }
 
     QStringList supportedUriSchemes() const
     {
@@ -61,9 +61,23 @@ public:
             QStringLiteral("audio/flac"),
             QStringLiteral("audio/ogg"),
             QStringLiteral("audio/opus"),
+            QStringLiteral("audio/x-opus+ogg"),
             QStringLiteral("audio/mp4"),
+            QStringLiteral("audio/x-m4b"),
+            QStringLiteral("audio/x-m4r"),
+            QStringLiteral("audio/aac"),
             QStringLiteral("audio/wav"),
-            QStringLiteral("audio/aac")
+            QStringLiteral("audio/x-wav"),
+            QStringLiteral("audio/vnd.wave"),
+            QStringLiteral("audio/x-aiff"),
+            QStringLiteral("audio/x-wavpack"),
+            QStringLiteral("audio/x-ape"),
+            QStringLiteral("audio/x-musepack"),
+            QStringLiteral("audio/x-tta"),
+            QStringLiteral("audio/x-ms-wma"),
+            QStringLiteral("application/vnd.ms-asf"),
+            QStringLiteral("audio/x-speex"),
+            QStringLiteral("audio/x-speex+ogg")
         };
     }
 

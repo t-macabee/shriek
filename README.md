@@ -38,7 +38,7 @@ Shriek skips radios and streaming, smartlists, skin and theme engines, color con
 sudo dnf install cmake ninja-build gcc-c++ pkgconf-pkg-config qt6-qtbase-devel mpv-devel taglib-devel sqlite-devel
 ```
 
-Use `mpv-devel`, not `mpv-libs-devel`. `qt6-qtbase-devel` includes `Core`, `Gui`, `Widgets`, and `DBus`. `Qt6Svg` is not required. The UI uses `Inter`, `Inter Display`, and `JetBrains Mono` when installed, with automatic system fallbacks.
+Use `mpv-devel`, not `mpv-libs-devel`. `qt6-qtbase-devel` includes `Core`, `Gui`, `Widgets`, `DBus`, and `Network`. `Qt6Svg` is not required. The UI uses `Inter`, `Inter Display`, and `JetBrains Mono` when installed, with automatic system fallbacks.
 
 ## Build and install
 
@@ -51,8 +51,9 @@ cmake --install build --prefix ~/.local
 The install step places:
 
 - `~/.local/bin/shriek`
-- `~/.local/share/applications/shriek.desktop`
-- `~/.local/share/icons/hicolor/scalable/apps/shriek.svg`
+- `~/.local/share/applications/io.github.t_macabee.Shriek.desktop`
+- `~/.local/share/icons/hicolor/scalable/apps/io.github.t_macabee.Shriek.svg`
+- `~/.local/share/metainfo/io.github.t_macabee.Shriek.metainfo.xml`
 
 You can also open the project in Qt Creator and run it directly with `Ctrl+R`. Launch `shriek` from a terminal or from KDE's application menu.
 

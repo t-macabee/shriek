@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QMainWindow>
+#include <QStringList>
 
 #include <optional>
 
@@ -16,6 +17,8 @@ class LibraryScanner;
 class MprisService;
 class QAction;
 class QCloseEvent;
+class QDragEnterEvent;
+class QDropEvent;
 class QLabel;
 class QLineEdit;
 class QListView;
@@ -37,12 +40,19 @@ class MainWindow final : public QMainWindow
 public:
     explicit MainWindow(QWidget *parent = nullptr);
 
+public slots:
+    void openExternalFiles(const QStringList &paths);
+
 protected:
     void closeEvent(QCloseEvent *event) override;
+    void dragEnterEvent(QDragEnterEvent *event) override;
+    void dropEvent(QDropEvent *event) override;
     bool eventFilter(QObject *watched, QEvent *event) override;
 
 private:
     void openFileDialog();
+    void addLibraryFolderPath(const QString &folderPath, bool confirm);
+    void showAbout();
     void loadFile(const QString &filePath, qint64 trackId = -1);
     void playTrack(const Track &track);
     void updateActiveTrackUi(const Track &track);

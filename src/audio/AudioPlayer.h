@@ -36,6 +36,7 @@ public:
     double durationSeconds() const { return m_duration; }
     int volume() const { return m_volume; }
     bool isMuted() const { return m_muted; }
+    QString libmpvVersion() const;
 
 public slots:
     void loadFile(const QString &filePath);

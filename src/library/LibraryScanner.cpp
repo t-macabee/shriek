@@ -16,23 +16,10 @@
 #include <taglib/tag.h>
 #include <taglib/tpropertymap.h>
 
+#include "library/AudioFileFilter.h"
 #include "library/LibraryDb.h"
 
 namespace {
-
-const QSet<QString> &supportedExtensions()
-{
-    static const QSet<QString> exts = {
-        QStringLiteral("mp3"), QStringLiteral("flac"), QStringLiteral("fla"),
-        QStringLiteral("ogg"), QStringLiteral("oga"), QStringLiteral("opus"),
-        QStringLiteral("m4a"), QStringLiteral("m4b"), QStringLiteral("m4r"),
-        QStringLiteral("aac"), QStringLiteral("mp4"), QStringLiteral("wav"),
-        QStringLiteral("aif"), QStringLiteral("aiff"), QStringLiteral("wv"),
-        QStringLiteral("ape"), QStringLiteral("mpc"), QStringLiteral("tta"),
-        QStringLiteral("wma"), QStringLiteral("asf"), QStringLiteral("spx")
-    };
-    return exts;
-}
 
 std::optional<int> parseLeadingInt(const TagLib::String &value)
 {
@@ -201,7 +188,7 @@ void LibraryScanner::runScan(const QString &dbPath, const QStringList &folders)
             if (hidden)
                 continue;
 
-            if (!supportedExtensions().contains(QFileInfo(filePath).suffix().toLower()))
+            if (!AudioFileFilter::isSupportedAudioFile(filePath))
                 continue;
 
             const QString cleaned = QDir::cleanPath(filePath);

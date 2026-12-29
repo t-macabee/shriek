@@ -49,6 +49,7 @@ bool AudioPlayer::initialize(int initialVolume)
         {"load-scripts", "no"},
         {"input-default-bindings", "no"},
         {"input-vo-keyboard", "no"},
+        {"audio-client-name", "Shriek"},
     };
     for (const auto &option : options)
         mpv_set_option_string(m_mpv, option[0], option[1]);
@@ -78,6 +79,23 @@ bool AudioPlayer::initialize(int initialVolume)
 
     setVolume(m_volume);
     return true;
+}
+
+QString AudioPlayer::libmpvVersion() const
+{
+    if (m_mpv) {
+        char *version = mpv_get_property_string(m_mpv, "mpv-version");
+        if (version) {
+            QString text = QString::fromUtf8(version);
+            mpv_free(version);
+            if (text.startsWith(QStringLiteral("mpv ")))
+                text.remove(0, 4);
+            return text;
+        }
+    }
+
+    const unsigned long api = mpv_client_api_version();
+    return QStringLiteral("client API %1.%2").arg(api >> 16).arg(api & 0xFFFF);
 }
 
 void AudioPlayer::drainEvents()
