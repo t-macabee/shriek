@@ -7,8 +7,24 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 
 #include <mpv/client.h>
+
+namespace {
+
+const mpv_node *findNodeMapValue(const mpv_node_list *list, const char *key)
+{
+    if (!list)
+        return nullptr;
+    for (int i = 0; i < list->num; ++i) {
+        if (list->keys && list->keys[i] && std::strcmp(list->keys[i], key) == 0)
+            return &list->values[i];
+    }
+    return nullptr;
+}
+
+}
 
 AudioPlayer::AudioPlayer(QObject *parent)
     : QObject(parent)
@@ -68,6 +84,7 @@ bool AudioPlayer::initialize(int initialVolume)
     mpv_observe_property(m_mpv, 4, "idle-active", MPV_FORMAT_FLAG);
     mpv_observe_property(m_mpv, 5, "volume", MPV_FORMAT_DOUBLE);
     mpv_observe_property(m_mpv, 6, "mute", MPV_FORMAT_FLAG);
+    mpv_observe_property(m_mpv, 7, "playlist", MPV_FORMAT_NODE);
 
     mpv_set_wakeup_callback(
         m_mpv,
@@ -174,8 +191,23 @@ void AudioPlayer::handleEvent(const mpv_event *event)
                 }
             }
             break;
+        case 7:
+            if (prop->format == MPV_FORMAT_NODE)
+                updatePlaylistState(static_cast<const mpv_node *>(prop->data));
+            break;
         default:
             break;
+        }
+        break;
+    }
+    case MPV_EVENT_START_FILE: {
+        const auto *start = static_cast<const mpv_event_start_file *>(event->data);
+        if (start) {
+            m_currentEntryId = start->playlist_entry_id;
+            if (m_queuedEntryId != 0 && m_queuedEntryId == m_currentEntryId) {
+                m_queuedEntryId = 0;
+                m_queuedEntryIndex = -1;
+            }
         }
         break;
     }
@@ -183,22 +215,84 @@ void AudioPlayer::handleEvent(const mpv_event *event)
         const auto *end = static_cast<const mpv_event_end_file *>(event->data);
         if (!end)
             break;
+        const qint64 endedEntryId = end->playlist_entry_id;
+        if (endedEntryId != 0 && endedEntryId != m_currentEntryId)
+            break;
+
         if (end->reason == MPV_END_FILE_REASON_EOF) {
             if (!m_queuedNextFile.isEmpty()) {
-                m_currentFile = m_queuedNextFile;
+                const QString nextFile = m_queuedNextFile;
+                const bool queuedEntryConfirmed = m_queuedEntryId != 0;
                 m_queuedNextFile.clear();
-                emit trackAdvancedGaplessly(m_currentFile);
+                m_queuedEntryId = 0;
+                m_queuedEntryIndex = -1;
+                m_currentEntryId = 0;
+                if (queuedEntryConfirmed) {
+                    m_currentFile = nextFile;
+                } else {
+                    // The queue changed while the old entry was ending; mpv may not be
+                    // playing the new next entry, so start it explicitly.
+                    loadFile(nextFile);
+                }
+                emit trackAdvancedGaplessly(nextFile);
             } else {
+                m_currentEntryId = 0;
+                m_queuedEntryId = 0;
+                m_queuedEntryIndex = -1;
                 emit trackEnded();
             }
         } else if (end->reason == MPV_END_FILE_REASON_ERROR) {
+            m_currentEntryId = 0;
             m_queuedNextFile.clear();
+            m_queuedEntryId = 0;
+            m_queuedEntryIndex = -1;
             emit errorOccurred(QString::fromUtf8(mpv_error_string(end->error)));
         }
         break;
     }
     default:
         break;
+    }
+}
+
+void AudioPlayer::updatePlaylistState(const mpv_node *playlist)
+{
+    if (!playlist || playlist->format != MPV_FORMAT_NODE_ARRAY || !playlist->u.list)
+        return;
+
+    const mpv_node_list *entries = playlist->u.list;
+    qint64 queuedId = 0;
+    int queuedIndex = -1;
+    if (!m_queuedNextFile.isEmpty()) {
+        for (int i = entries->num - 1; i >= 0; --i) {
+            const mpv_node &entry = entries->values[i];
+            if (entry.format != MPV_FORMAT_NODE_MAP || !entry.u.list)
+                continue;
+            const mpv_node *idNode = findNodeMapValue(entry.u.list, "id");
+            if (!idNode || idNode->format != MPV_FORMAT_INT64)
+                continue;
+            const qint64 id = idNode->u.int64;
+            if (m_currentEntryId != 0 && id == m_currentEntryId)
+                continue;
+            const mpv_node *fileNode = findNodeMapValue(entry.u.list, "filename");
+            if (!fileNode || fileNode->format != MPV_FORMAT_STRING || !fileNode->u.string)
+                continue;
+            if (QString::fromUtf8(fileNode->u.string) == m_queuedNextFile) {
+                queuedId = id;
+                queuedIndex = i;
+                break;
+            }
+        }
+    }
+
+    if (!m_queuedNextFile.isEmpty()) {
+        if (queuedId != 0) {
+            m_queuedEntryId = queuedId;
+            m_queuedEntryIndex = queuedIndex;
+        }
+    } else {
+        m_queuedEntryId = 0;
+        m_queuedEntryIndex = -1;
     }
 }
 
@@ -232,6 +326,9 @@ void AudioPlayer::loadFile(const QString &filePath)
 
     m_currentFile = filePath;
     m_queuedNextFile.clear();
+    m_currentEntryId = 0;
+    m_queuedEntryId = 0;
+    m_queuedEntryIndex = -1;
 
     int pauseFlag = 0;
     mpv_set_property_async(m_mpv, 0, "pause", MPV_FORMAT_FLAG, &pauseFlag);
@@ -279,6 +376,9 @@ void AudioPlayer::stop()
         return;
 
     m_queuedNextFile.clear();
+    m_currentEntryId = 0;
+    m_queuedEntryId = 0;
+    m_queuedEntryIndex = -1;
     const char *args[] = {"stop", nullptr};
     sendCommandAsync(args);
 }
@@ -291,9 +391,13 @@ void AudioPlayer::setNextFile(const QString &filePath)
         return;
 
     if (!m_queuedNextFile.isEmpty()) {
+        const int removeIndex = m_queuedEntryIndex >= 0 ? m_queuedEntryIndex : 1;
         m_queuedNextFile.clear();
-        const char *rmArgs[] = {"playlist-remove", "1", nullptr};
-        mpv_command_async(m_mpv, 0, const_cast<const char **>(rmArgs));
+        m_queuedEntryId = 0;
+        m_queuedEntryIndex = -1;
+        const QByteArray indexBytes = QByteArray::number(removeIndex);
+        const char *rmArgs[] = {"playlist-remove", indexBytes.constData(), nullptr};
+        sendCommandAsync(rmArgs);
     }
 
     if (filePath.isEmpty())

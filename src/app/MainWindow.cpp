@@ -832,7 +832,27 @@ void MainWindow::reloadLibraryView()
 {
     m_allTracks = m_db.fetchAllTracks();
     m_playlists = m_db.fetchPlaylists();
+    const std::optional<Track> previousCurrentTrack = m_queue.currentTrack();
     m_treeModel->populate(m_allTracks, m_settings.libraryFolders(), m_playlists);
+
+    QSet<qint64> validIds;
+    validIds.reserve(m_allTracks.size());
+    for (const Track &track : m_allTracks)
+        validIds.insert(track.id);
+    if (m_queue.pruneMissingTracks(validIds)) {
+        const bool lostActiveTrack = previousCurrentTrack && !m_queue.currentTrack();
+        if (lostActiveTrack) {
+            m_player->stop();
+            if (m_trackDelegate)
+                m_trackDelegate->setPlayingTrackId(-1);
+            if (m_playlistModel)
+                m_playlistModel->setPlayingTrackId(-1);
+            if (m_tracksView)
+                m_tracksView->viewport()->update();
+            m_mpris->setTrack(nullptr, QString(), QString());
+        }
+        syncNextQueuedFile();
+    }
 
     bool playlistMissing = false;
     if (m_currentSelection && m_currentSelection->kind == LibraryTreeModel::NodeKind::Playlist) {
@@ -1195,14 +1215,6 @@ void MainWindow::manageLibraryFolders()
         if (m_coverCache)
             m_coverCache->clear();
         reloadLibraryView();
-        QSet<qint64> validIds;
-        validIds.reserve(m_allTracks.size());
-        for (const Track &track : m_allTracks)
-            validIds.insert(track.id);
-        if (m_queue.pruneMissingTracks(validIds)) {
-            syncNextQueuedFile();
-            refreshNowPlayingIfActive();
-        }
         updateLibraryActions();
     }
     if (folderAdded)
