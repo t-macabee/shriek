@@ -7,6 +7,10 @@
   <name>Shriek</name>
   <summary>Lean native Linux desktop music player</summary>
 
+  <developer id="github.com.t-macabee">
+    <name>Tarik Džakić</name>
+  </developer>
+
   <description>
     <p>
       Shriek is a fast, lean, native Linux desktop music player written in C++20

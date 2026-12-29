@@ -5,7 +5,14 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-find_package(Qt6 6.5 REQUIRED COMPONENTS Core Gui Widgets DBus Network)
+option(SHRIEK_BUILD_TESTS "Build unit tests" ON)
+
+set(SHRIEK_QT_COMPONENTS Core Gui Widgets DBus Network)
+if(SHRIEK_BUILD_TESTS)
+    list(APPEND SHRIEK_QT_COMPONENTS Test)
+endif()
+
+find_package(Qt6 6.5 REQUIRED COMPONENTS ${SHRIEK_QT_COMPONENTS})
 find_package(PkgConfig REQUIRED)
 
 pkg_check_modules(MPV REQUIRED IMPORTED_TARGET mpv)
@@ -91,3 +98,8 @@ install(FILES resources/io.github.t_macabee.Shriek.svg
 install(FILES resources/io.github.t_macabee.Shriek.metainfo.xml
     DESTINATION ${CMAKE_INSTALL_DATADIR}/metainfo
 )
+
+if(SHRIEK_BUILD_TESTS)
+    enable_testing()
+    add_subdirectory(tests)
+endif()

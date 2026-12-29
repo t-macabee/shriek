@@ -1,0 +1,58 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  build:
+    name: Build, test, and validate
+    runs-on: ubuntu-latest
+    container:
+      image: fedora:latest
+
+    steps:
+      - name: Install checkout prerequisites
+        run: dnf install -y --setopt=install_weak_deps=False git tar gzip
+
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install build and validation dependencies
+        run: >
+          dnf install -y --setopt=install_weak_deps=False
+          cmake
+          ninja-build
+          gcc-c++
+          pkgconf-pkg-config
+          qt6-qtbase-devel
+          mpv-devel
+          taglib-devel
+          sqlite-devel
+          desktop-file-utils
+          appstream
+
+      - name: Configure
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DSHRIEK_BUILD_TESTS=ON
+
+      - name: Build
+        run: cmake --build build -j
+
+      - name: Run tests
+        run: ctest --test-dir build --output-on-failure
+
+      - name: Stage install
+        run: cmake --install build --prefix /tmp/shriek-stage
+
+      - name: Verify installed files
+        run: |
+          test -x /tmp/shriek-stage/bin/shriek
+          test -f /tmp/shriek-stage/share/applications/io.github.t_macabee.Shriek.desktop
+          test -f /tmp/shriek-stage/share/icons/hicolor/scalable/apps/io.github.t_macabee.Shriek.svg
+          test -f /tmp/shriek-stage/share/metainfo/io.github.t_macabee.Shriek.metainfo.xml
+
+      - name: Validate desktop entry
+        run: desktop-file-validate /tmp/shriek-stage/share/applications/io.github.t_macabee.Shriek.desktop
+
+      - name: Validate AppStream metadata
+        run: appstreamcli validate --no-net /tmp/shriek-stage/share/metainfo/io.github.t_macabee.Shriek.metainfo.xml
