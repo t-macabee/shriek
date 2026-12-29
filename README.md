@@ -6,11 +6,11 @@ Shriek is a lean, native Linux desktop music player written in C++20 and Qt 6 Wi
 
 ## Features
 
-- **Playback (`libmpv`):** Seek, pause/resume, stop, volume and mute, PipeWire/default audio output (identified as `Shriek`), gapless next-track advance, the `NOW PLAYING` queue, shuffle, and repeat.
+- **Playback (`libmpv`):** Seek, pause/resume, stop, volume and mute, PipeWire/default audio output (identified as `Shriek`), gapless next-track advance, the `NOW PLAYING` queue, shuffle, and repeat (including persisted `Track` repeat via MPRIS2).
 - **10-band equalizer:** `31.5 Hz`–`16 kHz` with a preamp, live response curve, and center-zero faders (double-click a fader to reset it to `0.0 dB`). Settings persist, and the equalizer is applied with a `libmpv` `lavfi` filter.
-- **SQLite library:** Single database with incremental background TagLib scanning that skips hidden folders and removes missing files on rescan. Manage sources with `Add Folder...`, `Manage Folders...`, and `Rescan Library`.
-- **Album-grouped view:** Async cover art lookup (`*front*`/`*cover*`, embedded tag art, `folder.*`, then first image in the folder).
-- **Navigation and search:** Expandable sidebar with `NOW PLAYING`, `ARTISTS`, `GENRES`, `FOLDERS`, and `PLAYLISTS`, plus debounced live search with `All`, `Artist`, `Album`, and `Track` scopes.
+- **SQLite library:** Single database with incremental background TagLib scanning that skips hidden folders, follows symlinks with cycle detection, and removes missing files from both the library and `NOW PLAYING` on rescan. Manage sources with `Add Folder...`, `Manage Folders...`, and `Rescan Library`.
+- **Album-grouped view:** Async cover art lookup (`*front*`/`*cover*`, embedded tag art across the album's tracks, `folder.*`, then first `.jpg`/`.jpeg`/`.png`, or `.webp` when supported by Qt, image in the folder).
+- **Navigation and search:** Expandable sidebar with `NOW PLAYING`, `ARTISTS`, `GENRES` (splitting slash-separated tags), `FOLDERS`, and `PLAYLISTS`, plus debounced live search with `All`, `Artist`, `Album`, and `Track` scopes. Selecting a sidebar node clears any active search.
 - **Playlists:** Create, rename, delete, add or remove tracks, and drag to reorder.
 - **Desktop integration:** MPRIS2 over D-Bus (media keys, lock screen artwork, panel widgets), single-instance launch, `Open With` support, drag-and-drop for files and folders, custom icon, `.desktop` entry, and AppStream MetaInfo.
 - **Supported audio extensions:** `mp3`, `flac`, `fla`, `ogg`, `oga`, `opus`, `m4a`, `m4b`, `m4r`, `aac`, `mp4`, `wav`, `aif`, `aiff`, `wv`, `ape`, `mpc`, `tta`, `wma`, `asf`, and `spx`.
@@ -108,7 +108,7 @@ rm -rf ~/.local/share/shriek ~/.config/shriek ~/.cache/shriek
 
 ## Shortcuts
 
-- `Space` — Play/Pause (when the search field is not focused)
+- `Space` — Play/Pause (when no button or input widget has focus)
 - `Ctrl+F` — focus and select the search field
 - `Ctrl+J` — Jump to the playing track
 - `Ctrl+O` — Open File

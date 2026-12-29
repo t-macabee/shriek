@@ -4,8 +4,25 @@ All notable changes to Shriek are documented in this file.
 
 ## [Unreleased]
 
-### Removed
+### Added
+- **Shortcuts and navigation:** `Space` play/pause (disabled while a button or input widget has focus), `Ctrl+F` to focus and select search, `Ctrl+J` to jump to the playing track (occurrence-aware for duplicates), and keyboard navigation in the sidebar.
+- **Playlist context menu:** Added `Play` and `Add to Playlist` actions directly from playlist rows.
+- **Persistence:** Saved sidebar width, search scope, last sidebar selection, and full repeat mode (`None`, `Track`, `Playlist`).
+- **Tests and CI:** Expanded Qt Test coverage from 3 to 8 targets (`PlaybackQueue` pruning, overlapping folder removal, scanner hidden/symlink rules, `CoverCache` art URL resolution, `AudioFileFilter`, `Settings`, `LibraryTreeModel`/`TrackListModel`/`PlaylistTracksModel`, `MprisService`, and `AudioPlayer`), and updated Fedora CI to a GCC/Clang matrix with `-Werror`.
 
+### Changed
+- **Cover art:** Added `.webp` support (when Qt's image plugin is available), album-wide fallback when looking up embedded art, and deterministic SHA-1 + file size/mtime temp filenames written atomically via `QSaveFile`.
+- **Genres and scanner:** Split slash-separated genre tags into individual `GENRES` entries, skipped hidden directories before descending, followed symlinks with canonical-path cycle detection, and switched scan progress updates to 100 ms throttling.
+- **Layout and polish:** Fixed search bar width (`340×30`), centered the album view at `1100 px` max width, widened the sidebar chevron-to-pill gap and minimum window width (`760 px`), raised resting scrollbar contrast, widened the time label minimum width (`140 px`), refreshed `docs/main-window.png`, and cleared active search when selecting a sidebar node.
+- **Performance and cleanup:** Cached delegate fonts/colors, reused the prepared SQLite upsert statement, dropped three unused track indexes, avoided synchronous TagLib reads for indexed track labels, used `beginMoveRows()` for playlist reordering, and removed dead parameters and redundant code.
+
+### Fixed
+- **Audio and queue:** Tracked `mpv` `playlist_entry_id` across gapless transitions, cleared queued entries from the live `mpv` playlist instead of a stale index, pruned deleted tracks from `NOW PLAYING` on rescan, stopped playback and cleared `currentFile` when the active track is removed, reset window title on stop/end, and fixed seek bar keyboard/wheel seeking to read `sliderPosition()`.
+- **Single-instance IPC:** Replaced blocking `waitForReadyRead()` loops with non-blocking `readyRead` handling, bounded reads, a 5 s connection deadline, and shutdown cleanup.
+- **MPRIS2:** Reported live `CanGoNext`/`CanGoPrevious`/`CanPlay`/`CanPause`/`CanSeek` capabilities (with `CanPause` false while stopped), supported `LoopStatus="Track"`, validated `SetPosition` track IDs, wired `OpenUri` for local files, populated metadata for external tracks, and fixed `Raise()` so it no longer un-maximizes the window.
+- **Library and UI bugs:** Preserved pending MPRIS art lookups across `CoverCache::clear()`, preserved sidebar expansion/selection across rescans, routed `Ctrl+O` and fallback activation through full metadata/art/queue handling, read TagLib metadata for external files, started audio files before folder confirmation dialogs on mixed drops, used track `artist` over `albumArtist` in flat playlists, tracked duplicate occurrences for playing/selected/hovered rows, skipped mid-scan deleted files instead of counting errors, and returned friendly SQLite errors for duplicate/missing playlists.
+
+### Removed
 - Removed the 5-star track rating system from the library view and database schema.
 
 ## [0.1.0] - 2026-12-29
