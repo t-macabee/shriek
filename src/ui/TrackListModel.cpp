@@ -78,23 +78,6 @@ const AlbumGroup *TrackListModel::albumAt(int row) const
     return &m_albums.at(row);
 }
 
-void TrackListModel::updateTrackRating(qint64 trackId, int rating)
-{
-    for (int row = 0; row < m_albums.size(); ++row) {
-        bool changed = false;
-        for (Track &track : m_albums[row].tracks) {
-            if (track.id == trackId && track.rating != rating) {
-                track.rating = rating;
-                changed = true;
-            }
-        }
-        if (changed) {
-            const QModelIndex modelIndex = index(row);
-            emit dataChanged(modelIndex, modelIndex);
-        }
-    }
-}
-
 QVector<Track> TrackListModel::flattenedTracks() const
 {
     QVector<Track> tracks;

@@ -19,7 +19,7 @@
     <ul>
       <li>Gapless playback through libmpv with a 10-band equalizer and preamp</li>
       <li>Incremental background library scanning into a single SQLite database</li>
-      <li>Album-grouped track view with asynchronous cover art lookup and ratings</li>
+      <li>Album-grouped track view with asynchronous cover art lookup</li>
       <li>NOW PLAYING queue, live search, simple playlists, and MPRIS2 media controls</li>
     </ul>
   </description>

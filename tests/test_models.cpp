@@ -198,15 +198,6 @@ void ModelsTest::trackListModelGroupsAlbumsAndStats()
     QCOMPARE(stats.trackCount, 4);
     QCOMPARE(stats.totalDurationSec, 650);
     QCOMPARE(stats.totalSizeBytes, 6500);
-
-    QSignalSpy dataSpy(&model, &QAbstractItemModel::dataChanged);
-    model.updateTrackRating(2, 5);
-    QCOMPARE(dataSpy.count(), 1);
-    QCOMPARE(model.albumAt(0)->tracks.at(1).rating, 5);
-    model.updateTrackRating(2, 5);
-    QCOMPARE(dataSpy.count(), 1);
-    model.updateTrackRating(999, 3);
-    QCOMPARE(dataSpy.count(), 1);
 }
 
 void ModelsTest::playlistTracksModelDisplayAndPlayingOccurrence()
@@ -259,10 +250,6 @@ void ModelsTest::playlistTracksModelDisplayAndPlayingOccurrence()
              QColor(QStringLiteral("#e06c4e")));
     model.setPlayingTrackId(10, 1);
     QCOMPARE(dataSpy.count(), 2);
-
-    model.updateTrackRating(10, 5);
-    QCOMPARE(model.tracks().at(0).rating, 5);
-    QCOMPARE(model.tracks().at(1).rating, 5);
 
     const LibraryStats stats = model.stats();
     QCOMPARE(stats.trackCount, 3);

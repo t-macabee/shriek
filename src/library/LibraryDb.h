@@ -46,7 +46,6 @@ public:
     bool deleteTracksUnderFolder(const QString &folderPath, const QStringList &remainingRoots);
 
     QVector<Track> fetchAllTracks() const;
-    bool setRating(qint64 trackId, int rating);
 
     QVector<Playlist> fetchPlaylists() const;
     std::optional<qint64> createPlaylist(const QString &name);

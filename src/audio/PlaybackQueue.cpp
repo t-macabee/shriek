@@ -69,14 +69,6 @@ bool PlaybackQueue::jumpToIndex(int trackIndex)
     return true;
 }
 
-void PlaybackQueue::updateTrackRating(qint64 trackId, int rating)
-{
-    for (Track &track : m_tracks) {
-        if (track.id == trackId)
-            track.rating = rating;
-    }
-}
-
 bool PlaybackQueue::pruneMissingTracks(const QSet<qint64> &validTrackIds)
 {
     if (m_tracks.isEmpty())

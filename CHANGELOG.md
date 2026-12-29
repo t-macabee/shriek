@@ -2,6 +2,12 @@
 
 All notable changes to Shriek are documented in this file.
 
+## [Unreleased]
+
+### Removed
+
+- Removed the 5-star track rating system from the library view and database schema.
+
 ## [0.1.0] - 2026-12-29
 
 Initial public release of Shriek, a lean native Linux desktop music player written in C++20 and Qt 6 Widgets.

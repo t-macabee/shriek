@@ -26,7 +26,6 @@ public:
     void setTracks(const QVector<Track> &tracks);
     const QVector<Track> &tracks() const { return m_tracks; }
     void setPlayingTrackId(qint64 trackId, int occurrence = 0);
-    void updateTrackRating(qint64 trackId, int rating);
     void removeRowAt(int row);
     QVector<qint64> trackIds() const;
     LibraryStats stats() const;

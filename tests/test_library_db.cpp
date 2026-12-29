@@ -124,7 +124,6 @@ private slots:
     void schemaInit();
     void upsertIdempotency();
     void missingFilePruning();
-    void ratingPersistence();
     void playlistCreateRenameDeleteAndReorder();
     void deleteTracksUnderOverlappingFolders();
     void scannerSkipsHiddenEntries();
@@ -189,7 +188,6 @@ void LibraryDbTest::upsertIdempotency()
 
     const QString trackPath = dir.filePath(QStringLiteral("album/song.mp3"));
     Track track = makeTrack(trackPath, QStringLiteral("Original Title"));
-    track.rating = 3;
 
     QVERIFY(db.upsertTrack(track));
     QVector<Track> tracks = db.fetchAllTracks();
@@ -197,7 +195,7 @@ void LibraryDbTest::upsertIdempotency()
     const qint64 trackId = tracks.first().id;
     QVERIFY(trackId > 0);
     QCOMPARE(tracks.first().title, QStringLiteral("Original Title"));
-    QCOMPARE(tracks.first().rating, 3);
+    QCOMPARE(tracks.first().addedAt, 1700000001);
 
     QVERIFY(db.upsertTrack(track));
     tracks = db.fetchAllTracks();
@@ -216,7 +214,7 @@ void LibraryDbTest::upsertIdempotency()
     QCOMPARE(tracks.first().title, QStringLiteral("Updated Title"));
     QCOMPARE(tracks.first().fileSize, 2048);
     QCOMPARE(tracks.first().mtimeSec, 1700000100);
-    QCOMPARE(tracks.first().rating, 3);
+    QCOMPARE(tracks.first().addedAt, 1700000001);
 }
 
 void LibraryDbTest::missingFilePruning()
@@ -264,48 +262,6 @@ void LibraryDbTest::missingFilePruning()
     QCOMPARE(finalScan.summary.added, 0);
     QCOMPARE(finalScan.summary.removed, 1);
     QVERIFY(db.fetchAllTracks().isEmpty());
-}
-
-void LibraryDbTest::ratingPersistence()
-{
-    QTemporaryDir dir;
-    QVERIFY(dir.isValid());
-    const QString dbPath = dir.filePath(QStringLiteral("library.db"));
-
-    qint64 trackId = 0;
-    {
-        LibraryDb db;
-        QVERIFY2(db.open(dbPath), qPrintable(db.lastError()));
-
-        const Track track = makeTrack(dir.filePath(QStringLiteral("song.flac")),
-                                      QStringLiteral("Song"));
-        QVERIFY(db.upsertTrack(track));
-
-        const QVector<Track> tracks = db.fetchAllTracks();
-        QCOMPARE(tracks.size(), 1);
-        trackId = tracks.first().id;
-        QCOMPARE(tracks.first().rating, 0);
-
-        QVERIFY(db.setRating(trackId, 4));
-        QCOMPARE(db.fetchAllTracks().first().rating, 4);
-
-        Track updated = track;
-        updated.title = QStringLiteral("Rescanned Song");
-        updated.fileSize = 4096;
-        updated.mtimeSec = 1700000200;
-        QVERIFY(db.upsertTrack(updated));
-        const QVector<Track> rescanned = db.fetchAllTracks();
-        QCOMPARE(rescanned.size(), 1);
-        QCOMPARE(rescanned.first().title, QStringLiteral("Rescanned Song"));
-        QCOMPARE(rescanned.first().rating, 4);
-    }
-
-    LibraryDb reopened;
-    QVERIFY2(reopened.open(dbPath), qPrintable(reopened.lastError()));
-    const QVector<Track> tracks = reopened.fetchAllTracks();
-    QCOMPARE(tracks.size(), 1);
-    QCOMPARE(tracks.first().id, trackId);
-    QCOMPARE(tracks.first().rating, 4);
 }
 
 void LibraryDbTest::playlistCreateRenameDeleteAndReorder()

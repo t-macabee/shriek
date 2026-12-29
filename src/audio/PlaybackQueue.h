@@ -31,7 +31,6 @@ public:
     void setRepeatMode(RepeatMode mode);
 
     bool jumpToIndex(int trackIndex);
-    void updateTrackRating(qint64 trackId, int rating);
     bool pruneMissingTracks(const QSet<qint64> &validTrackIds);
     std::optional<Track> peekNext() const;
     std::optional<Track> advanceNext();

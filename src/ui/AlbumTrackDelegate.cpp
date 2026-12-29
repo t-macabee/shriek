@@ -10,7 +10,6 @@
 #include <QPolygonF>
 
 #include <algorithm>
-#include <cmath>
 
 #include "library/CoverCache.h"
 #include "library/Track.h"
@@ -28,11 +27,7 @@ constexpr int kCoverGap = 24;
 constexpr int kTrackHeight = 28;
 constexpr int kBottomPadding = 22;
 constexpr int kTrackNoWidth = 36;
-constexpr int kRatingWidth = 88;
 constexpr int kDurationWidth = 58;
-constexpr int kStarSize = 12;
-constexpr int kStarGap = 5;
-constexpr int kStarMarginX = 4;
 constexpr int kMaxContentWidth = 1100;
 
 int bodyHeight(const AlbumGroup &album)
@@ -81,24 +76,11 @@ QRect durationRect(const QRect &rowRect)
     return QRect(rowRect.right() - kDurationWidth - 6, rowRect.top(), kDurationWidth, rowRect.height());
 }
 
-QRect ratingRect(const QRect &rowRect)
-{
-    return QRect(durationRect(rowRect).left() - kRatingWidth, rowRect.top(), kRatingWidth, rowRect.height());
-}
-
 QRect titleRect(const QRect &rowRect)
 {
     const int left = rowRect.left() + kTrackNoWidth + 6;
-    const int right = ratingRect(rowRect).left() - 10;
+    const int right = durationRect(rowRect).left() - 10;
     return QRect(left, rowRect.top(), std::max(0, right - left), rowRect.height());
-}
-
-QRect starSlotRect(const QRect &rowRect, int starIndex)
-{
-    const QRect rating = ratingRect(rowRect);
-    const int x = rating.left() + kStarMarginX + starIndex * (kStarSize + kStarGap);
-    const int y = rowRect.top() + (kTrackHeight - kStarSize) / 2;
-    return QRect(x, y, kStarSize, kStarSize);
 }
 
 bool trackIndexAtPoint(const QRect &optionRect, const AlbumGroup &album, const QPoint &pos, int *trackIndex)
@@ -112,20 +94,6 @@ bool trackIndexAtPoint(const QRect &optionRect, const AlbumGroup &album, const Q
         }
     }
     return false;
-}
-
-QPolygonF starPolygon(const QPointF &center, qreal outerRadius)
-{
-    QPolygonF polygon;
-    const qreal innerRadius = outerRadius * 0.44;
-    const qreal pi = 3.14159265358979323846;
-    for (int i = 0; i < 10; ++i) {
-        const qreal radius = (i % 2 == 0) ? outerRadius : innerRadius;
-        const qreal angle = -pi / 2.0 + i * pi / 5.0;
-        polygon << QPointF(center.x() + std::cos(angle) * radius,
-                           center.y() + std::sin(angle) * radius);
-    }
-    return polygon;
 }
 
 QFont makeUiFont(qreal pointSize, QFont::Weight weight, qreal letterSpacing = 0.0)
@@ -198,8 +166,6 @@ struct AlbumPaintStyle
     QColor playingTitle;
     QColor activeTitle;
     QColor title;
-    QColor starHovered;
-    QColor starNormal;
     QColor durationHovered;
     QColor durationNormal;
 
@@ -241,8 +207,6 @@ struct AlbumPaintStyle
         , playingTitle(QStringLiteral("#ffffff"))
         , activeTitle(QStringLiteral("#eff2f7"))
         , title(QStringLiteral("#d5dae4"))
-        , starHovered(QStringLiteral("#5d687d"))
-        , starNormal(QStringLiteral("#434c5f"))
         , durationHovered(QStringLiteral("#b4bccb"))
         , durationNormal(QStringLiteral("#7b8396"))
     {
@@ -448,19 +412,6 @@ void AlbumTrackDelegate::paint(QPainter *painter, const QStyleOptionViewItem &op
             Qt::AlignLeft | Qt::AlignVCenter,
             fm.elidedText(rawTitle, Qt::ElideRight, title.width()));
 
-        for (int star = 0; star < 5; ++star) {
-            const QRect slot = starSlotRect(row, star);
-            const QPointF center(slot.center().x() + 0.5, slot.center().y() + 0.5);
-            painter->setPen(Qt::NoPen);
-            if (star < track.rating) {
-                painter->setBrush(style.accent);
-                painter->drawPolygon(starPolygon(center, kStarSize / 2.0));
-            } else {
-                painter->setBrush(isHovered ? style.starHovered : style.starNormal);
-                painter->drawEllipse(center, 1.9, 1.9);
-            }
-        }
-
         painter->setFont(style.durationFont);
         painter->setPen(isPlaying ? style.accent
                                   : (isHovered ? style.durationHovered : style.durationNormal));
@@ -518,34 +469,12 @@ bool AlbumTrackDelegate::editorEvent(QEvent *event, QAbstractItemModel *model,
             return false;
         const Track &track = album->tracks.at(trackIndex);
         const QRect row = trackRowRect(option.rect, trackIndex);
-        if (ratingRect(row).contains(pos))
-            return true;
         if (row.contains(pos)) {
             m_selectedTrackId = track.id;
             repaintView(option);
             return true;
         }
         return false;
-    }
-
-    if (type == QEvent::MouseButtonRelease) {
-        const auto *mouse = static_cast<QMouseEvent *>(event);
-        if (mouse->button() != Qt::LeftButton)
-            return false;
-        const QPoint pos = mouse->position().toPoint();
-        int trackIndex = -1;
-        if (!trackIndexAtPoint(option.rect, *album, pos, &trackIndex))
-            return false;
-        const Track &track = album->tracks.at(trackIndex);
-        const QRect row = trackRowRect(option.rect, trackIndex);
-        const QRect rating = ratingRect(row);
-        if (!rating.contains(pos))
-            return false;
-        const int offset = pos.x() - (rating.left() + kStarMarginX);
-        const int star = std::clamp(offset / (kStarSize + kStarGap) + 1, 1, 5);
-        const int newRating = (star == track.rating) ? 0 : star;
-        emit ratingChanged(track.id, newRating);
-        return true;
     }
 
     if (type == QEvent::MouseButtonDblClick) {
@@ -558,8 +487,6 @@ bool AlbumTrackDelegate::editorEvent(QEvent *event, QAbstractItemModel *model,
             return false;
         const Track &track = album->tracks.at(trackIndex);
         const QRect row = trackRowRect(option.rect, trackIndex);
-        if (ratingRect(row).contains(pos))
-            return true;
         if (row.contains(pos)) {
             int occurrence = 0;
             for (int i = 0; i < trackIndex; ++i) {

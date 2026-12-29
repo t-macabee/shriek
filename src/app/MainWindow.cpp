@@ -670,27 +670,6 @@ MainWindow::MainWindow(QWidget *parent)
                     updateActiveTrackUi(externalTrack);
                 }
             });
-    connect(m_trackDelegate, &AlbumTrackDelegate::ratingChanged, this,
-            [this](qint64 trackId, int newRating) {
-                if (trackId <= 0) {
-                    statusBar()->showMessage(tr("Ratings are only available for library tracks"));
-                    updateStatusBarVisibility(true);
-                    return;
-                }
-                if (!m_db.setRating(trackId, newRating)) {
-                    statusBar()->showMessage(m_db.lastError());
-                    return;
-                }
-                m_trackModel->updateTrackRating(trackId, newRating);
-                m_playlistModel->updateTrackRating(trackId, newRating);
-                for (Track &track : m_allTracks) {
-                    if (track.id == trackId) {
-                        track.rating = newRating;
-                        break;
-                    }
-                }
-                m_queue.updateTrackRating(trackId, newRating);
-            });
     connect(m_player, &AudioPlayer::stateChanged, this,
             [this](AudioPlayer::PlaybackState state) {
                 m_mpris->setPlaybackState(state);

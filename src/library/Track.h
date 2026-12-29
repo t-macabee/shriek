@@ -25,7 +25,6 @@ struct Track
     std::optional<int> discNo;
     std::optional<int> year;
     int durationSec = 0;
-    int rating = 0;
     qint64 addedAt = 0;
 };
 

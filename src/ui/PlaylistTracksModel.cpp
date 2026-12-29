@@ -162,14 +162,6 @@ bool PlaylistTracksModel::isPlayingRow(int row) const
     return total == 1 || occurrence == m_playingOccurrence;
 }
 
-void PlaylistTracksModel::updateTrackRating(qint64 trackId, int rating)
-{
-    for (int i = 0; i < m_tracks.size(); ++i) {
-        if (m_tracks.at(i).id == trackId)
-            m_tracks[i].rating = rating;
-    }
-}
-
 void PlaylistTracksModel::removeRowAt(int row)
 {
     if (row < 0 || row >= m_tracks.size())

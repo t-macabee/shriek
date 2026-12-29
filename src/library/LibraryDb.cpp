@@ -7,8 +7,6 @@
 #include <QStandardPaths>
 #include <QtDebug>
 
-#include <algorithm>
-
 #include <sqlite3.h>
 
 namespace {
@@ -81,8 +79,7 @@ Track readTrack(sqlite3_stmt *stmt)
     t.discNo = readOptionalInt(stmt, 12);
     t.year = readOptionalInt(stmt, 13);
     t.durationSec = sqlite3_column_int(stmt, 14);
-    t.rating = sqlite3_column_int(stmt, 15);
-    t.addedAt = sqlite3_column_int64(stmt, 16);
+    t.addedAt = sqlite3_column_int64(stmt, 15);
     return t;
 }
 
@@ -190,7 +187,6 @@ bool LibraryDb::createSchema()
             disc_no      INTEGER,
             year         INTEGER,
             duration_sec INTEGER NOT NULL DEFAULT 0,
-            rating       INTEGER NOT NULL DEFAULT 0 CHECK (rating BETWEEN 0 AND 5),
             added_at     INTEGER NOT NULL
         );
         DROP INDEX IF EXISTS idx_tracks_dir_path;
@@ -267,8 +263,8 @@ bool LibraryDb::upsertTrack(const Track &track)
         INSERT INTO tracks (
             path, dir_path, file_name, file_size, mtime_sec,
             title, artist, album_artist, album, genre,
-            track_no, disc_no, year, duration_sec, rating, added_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            track_no, disc_no, year, duration_sec, added_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(path) DO UPDATE SET
             dir_path = excluded.dir_path,
             file_name = excluded.file_name,
@@ -312,8 +308,7 @@ bool LibraryDb::upsertTrack(const Track &track)
     bindNullableInt(m_upsertStmt, 12, track.discNo);
     bindNullableInt(m_upsertStmt, 13, track.year);
     sqlite3_bind_int(m_upsertStmt, 14, track.durationSec);
-    sqlite3_bind_int(m_upsertStmt, 15, track.rating);
-    sqlite3_bind_int64(m_upsertStmt, 16, track.addedAt);
+    sqlite3_bind_int64(m_upsertStmt, 15, track.addedAt);
 
     if (sqlite3_step(m_upsertStmt) != SQLITE_DONE) {
         captureError();
@@ -422,7 +417,7 @@ QVector<Track> LibraryDb::fetchAllTracks() const
     static const char kSql[] = R"SQL(
         SELECT id, path, dir_path, file_name, file_size, mtime_sec,
                title, artist, album_artist, album, genre,
-               track_no, disc_no, year, duration_sec, rating, added_at
+               track_no, disc_no, year, duration_sec, added_at
         FROM tracks
         ORDER BY LOWER(COALESCE(NULLIF(album_artist, ''), artist, '')),
                  LOWER(COALESCE(album, '')),
@@ -441,29 +436,6 @@ QVector<Track> LibraryDb::fetchAllTracks() const
         tracks.append(readTrack(st.stmt));
 
     return tracks;
-}
-
-bool LibraryDb::setRating(qint64 trackId, int rating)
-{
-    if (!m_db) {
-        m_lastError = QStringLiteral("SQLite connection is not open");
-        return false;
-    }
-
-    Statement st;
-    if (sqlite3_prepare_v2(m_db, "UPDATE tracks SET rating = ?1 WHERE id = ?2;", -1, &st.stmt, nullptr) != SQLITE_OK) {
-        captureError();
-        return false;
-    }
-
-    const int clamped = std::clamp(rating, 0, 5);
-    sqlite3_bind_int(st.stmt, 1, clamped);
-    sqlite3_bind_int64(st.stmt, 2, trackId);
-    if (sqlite3_step(st.stmt) != SQLITE_DONE) {
-        captureError();
-        return false;
-    }
-    return true;
 }
 
 QVector<Playlist> LibraryDb::fetchPlaylists() const
@@ -613,7 +585,7 @@ QVector<Track> LibraryDb::fetchPlaylistTracks(qint64 playlistId) const
     static const char kSql[] = R"SQL(
         SELECT t.id, t.path, t.dir_path, t.file_name, t.file_size, t.mtime_sec,
                t.title, t.artist, t.album_artist, t.album, t.genre,
-               t.track_no, t.disc_no, t.year, t.duration_sec, t.rating, t.added_at
+               t.track_no, t.disc_no, t.year, t.duration_sec, t.added_at
         FROM playlist_items pi
         JOIN tracks t ON t.id = pi.track_id
         WHERE pi.playlist_id = ?1
