@@ -27,6 +27,7 @@
 #include <QPen>
 #include <QPixmap>
 #include <QProgressBar>
+#include <QScrollBar>
 #include <QSet>
 #include <QShortcut>
 #include <QSignalBlocker>
@@ -183,7 +184,7 @@ MainWindow::MainWindow(QWidget *parent)
 
     setWindowTitle(QStringLiteral("Shriek"));
     resize(980, 620);
-    setMinimumSize(680, 420);
+    setMinimumSize(760, 420);
     setAcceptDrops(true);
     const QByteArray geometry = m_settings.windowGeometry();
     if (!geometry.isEmpty())
@@ -206,6 +207,12 @@ MainWindow::MainWindow(QWidget *parent)
 
     m_mainMenu->addSeparator();
 
+    m_jumpAction = m_mainMenu->addAction(tr("&Jump to Playing Track"));
+    m_jumpAction->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_J));
+    connect(m_jumpAction, &QAction::triggered, this, &MainWindow::jumpToPlayingTrack);
+
+    m_mainMenu->addSeparator();
+
     QAction *aboutAction = m_mainMenu->addAction(tr("&About Shriek"));
     connect(aboutAction, &QAction::triggered, this, &MainWindow::showAbout);
 
@@ -216,6 +223,7 @@ MainWindow::MainWindow(QWidget *parent)
     connect(quitAction, &QAction::triggered, this, &QWidget::close);
 
     addAction(m_openAction);
+    addAction(m_jumpAction);
     addAction(quitAction);
 
     m_searchTimer = new QTimer(this);
@@ -254,7 +262,7 @@ MainWindow::MainWindow(QWidget *parent)
 
     auto *searchContainer = new QFrame(topBar);
     searchContainer->setObjectName(QStringLiteral("searchContainer"));
-    searchContainer->setFixedHeight(30);
+    searchContainer->setFixedSize(340, 30);
     auto *searchLayout = new QHBoxLayout(searchContainer);
     searchLayout->setContentsMargins(4, 0, 6, 0);
     searchLayout->setSpacing(4);
@@ -265,6 +273,7 @@ MainWindow::MainWindow(QWidget *parent)
     m_searchScopeButton->setIcon(makeSearchIcon(13));
     m_searchScopeButton->setIconSize(QSize(13, 13));
     m_searchScopeButton->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    m_searchScopeButton->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
     m_searchScopeButton->setFixedHeight(22);
     m_searchScopeButton->setToolTip(tr("Search scope"));
     auto *scopeMenu = new QMenu(m_searchScopeButton);
@@ -296,8 +305,9 @@ MainWindow::MainWindow(QWidget *parent)
     m_searchInput->setObjectName(QStringLiteral("searchInput"));
     m_searchInput->setPlaceholderText(tr("Search library..."));
     m_searchInput->setClearButtonEnabled(true);
-    m_searchInput->setFixedWidth(210);
+    m_searchInput->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     m_searchInput->setFixedHeight(22);
+    m_searchInput->installEventFilter(this);
     connect(m_searchInput, &QLineEdit::textChanged, this, [this](const QString &text) {
         if (text.isEmpty()) {
             m_searchTimer->stop();
@@ -308,7 +318,19 @@ MainWindow::MainWindow(QWidget *parent)
             m_searchTimer->start();
         }
     });
-    searchLayout->addWidget(m_searchInput, 0, Qt::AlignVCenter);
+    searchLayout->addWidget(m_searchInput, 1, Qt::AlignVCenter);
+
+    m_playPauseShortcut = new QShortcut(QKeySequence(Qt::Key_Space), this);
+    connect(m_playPauseShortcut, &QShortcut::activated, this, [this]() {
+        if (m_player)
+            m_player->togglePlayPause();
+    });
+    auto *focusSearchShortcut = new QShortcut(QKeySequence(QKeySequence::Find), this);
+    connect(focusSearchShortcut, &QShortcut::activated, this, [this]() {
+        m_searchInput->setFocus(Qt::ShortcutFocusReason);
+        m_searchInput->selectAll();
+    });
+
     topLayout->addWidget(searchContainer, 0, Qt::AlignVCenter);
     topLayout->addStretch();
 
@@ -463,7 +485,13 @@ MainWindow::MainWindow(QWidget *parent)
                 if (!current.isValid())
                     return;
                 m_currentSelection = m_treeModel->selectionForIndex(current);
-                applyCurrentView();
+                if (m_searchInput && !m_searchInput->text().isEmpty()) {
+                    m_searchInput->clear();
+                } else {
+                    m_searchTimer->stop();
+                    m_searchQuery.clear();
+                    applyCurrentView();
+                }
             });
     connect(m_sidebarView, &QTreeView::clicked, this, [this](const QModelIndex &index) {
         const LibraryTreeModel::FilterSelection selection = m_treeModel->selectionForIndex(index);
@@ -515,21 +543,7 @@ MainWindow::MainWindow(QWidget *parent)
         if (selectedTrack.id <= 0)
             return;
         QMenu menu(this);
-        QMenu *addMenu = menu.addMenu(tr("Add to Playlist"));
-        for (const Playlist &playlist : m_playlists) {
-            QAction *action = addMenu->addAction(playlist.name);
-            const qint64 playlistId = playlist.id;
-            const QString playlistName = playlist.name;
-            connect(action, &QAction::triggered, this, [this, playlistId, playlistName, selectedTrack]() {
-                addTrackToPlaylist(playlistId, playlistName, selectedTrack);
-            });
-        }
-        if (!m_playlists.isEmpty())
-            addMenu->addSeparator();
-        QAction *newAction = addMenu->addAction(tr("New Playlist..."));
-        connect(newAction, &QAction::triggered, this, [this, selectedTrack]() {
-            createPlaylistInteractive(selectedTrack, false);
-        });
+        addToPlaylistSubmenu(&menu, selectedTrack);
         menu.exec(m_tracksView->viewport()->mapToGlobal(pos));
     });
     connect(m_playlistView, &QListView::doubleClicked, this, [this](const QModelIndex &index) {
@@ -555,9 +569,24 @@ MainWindow::MainWindow(QWidget *parent)
         const QModelIndex index = m_playlistView->indexAt(pos);
         if (!index.isValid())
             return;
-        QMenu menu(this);
-        QAction *removeAction = menu.addAction(tr("Remove from Playlist"));
         const int row = index.row();
+        const QVector<Track> tracks = m_playlistModel->tracks();
+        QMenu menu(this);
+        QAction *playAction = menu.addAction(tr("Play"));
+        connect(playAction, &QAction::triggered, this, [this, row]() {
+            const QVector<Track> playlistTracks = m_playlistModel->tracks();
+            if (row < 0 || row >= playlistTracks.size())
+                return;
+            m_queue.setQueue(playlistTracks, row);
+            refreshNowPlayingIfActive();
+            playTrack(playlistTracks.at(row));
+        });
+        if (row >= 0 && row < tracks.size()) {
+            menu.addSeparator();
+            addToPlaylistSubmenu(&menu, tracks.at(row));
+        }
+        menu.addSeparator();
+        QAction *removeAction = menu.addAction(tr("Remove from Playlist"));
         connect(removeAction, &QAction::triggered, this, [this, row]() {
             removeSelectedPlaylistTrack(row);
         });
@@ -901,6 +930,12 @@ bool MainWindow::eventFilter(QObject *watched, QEvent *event)
             m_trackDelegate->clearHover();
         m_tracksView->viewport()->update();
     }
+    if (m_searchInput && watched == m_searchInput && m_playPauseShortcut) {
+        if (event->type() == QEvent::FocusIn)
+            m_playPauseShortcut->setEnabled(false);
+        else if (event->type() == QEvent::FocusOut)
+            m_playPauseShortcut->setEnabled(true);
+    }
     return QMainWindow::eventFilter(watched, event);
 }
 
@@ -1076,7 +1111,7 @@ void MainWindow::applyCurrentView()
         break;
     case LibraryTreeModel::NodeKind::Genre:
         for (const Track &track : m_allTracks) {
-            if (effectiveGenre(track).compare(selection.genre, Qt::CaseInsensitive) == 0)
+            if (trackGenreList(track).contains(selection.genre, Qt::CaseInsensitive))
                 filtered.append(track);
         }
         break;
@@ -1233,6 +1268,106 @@ void MainWindow::addTrackToPlaylist(qint64 playlistId, const QString &playlistNa
         applyCurrentView();
     }
     statusBar()->showMessage(tr("Added to %1").arg(playlistName));
+}
+
+void MainWindow::addToPlaylistSubmenu(QMenu *menu, const Track &track)
+{
+    if (!menu || track.id <= 0)
+        return;
+
+    QMenu *addMenu = menu->addMenu(tr("Add to Playlist"));
+    for (const Playlist &playlist : m_playlists) {
+        QAction *action = addMenu->addAction(playlist.name);
+        const qint64 playlistId = playlist.id;
+        const QString playlistName = playlist.name;
+        connect(action, &QAction::triggered, this, [this, playlistId, playlistName, track]() {
+            addTrackToPlaylist(playlistId, playlistName, track);
+        });
+    }
+    if (!m_playlists.isEmpty())
+        addMenu->addSeparator();
+    QAction *newAction = addMenu->addAction(tr("New Playlist..."));
+    connect(newAction, &QAction::triggered, this, [this, track]() {
+        createPlaylistInteractive(track, false);
+    });
+}
+
+void MainWindow::jumpToPlayingTrack()
+{
+    const std::optional<Track> current = m_queue.currentTrack();
+    if (!current) {
+        statusBar()->showMessage(tr("No track is currently playing"));
+        return;
+    }
+
+    const auto matchesPlaying = [&current](const Track &track) {
+        if (current->id > 0)
+            return track.id == current->id;
+        return track.path == current->path;
+    };
+
+    const auto jumpInTracksView = [this, &matchesPlaying]() -> bool {
+        for (int row = 0; row < m_trackModel->rowCount(); ++row) {
+            const AlbumGroup *album = m_trackModel->albumAt(row);
+            if (!album)
+                continue;
+            for (int trackIndex = 0; trackIndex < album->tracks.size(); ++trackIndex) {
+                if (!matchesPlaying(album->tracks.at(trackIndex)))
+                    continue;
+                const QModelIndex modelIndex = m_trackModel->index(row);
+                QRect itemRect = m_tracksView->visualRect(modelIndex);
+                if (!itemRect.isValid()) {
+                    m_tracksView->scrollTo(modelIndex, QAbstractItemView::PositionAtCenter);
+                    itemRect = m_tracksView->visualRect(modelIndex);
+                }
+                if (itemRect.isValid()) {
+                    const QRect trackRect =
+                        m_trackDelegate->trackRowVisualRect(itemRect, trackIndex);
+                    QScrollBar *bar = m_tracksView->verticalScrollBar();
+                    const int delta =
+                        trackRect.center().y() - m_tracksView->viewport()->height() / 2;
+                    bar->setValue(bar->value() + delta);
+                } else {
+                    m_tracksView->scrollTo(modelIndex, QAbstractItemView::PositionAtCenter);
+                }
+                return true;
+            }
+        }
+        return false;
+    };
+
+    const auto jumpInPlaylistView = [this, &matchesPlaying]() -> bool {
+        const QVector<Track> &tracks = m_playlistModel->tracks();
+        for (int row = 0; row < tracks.size(); ++row) {
+            if (!matchesPlaying(tracks.at(row)))
+                continue;
+            const QModelIndex modelIndex = m_playlistModel->index(row);
+            m_playlistView->scrollTo(modelIndex, QAbstractItemView::PositionAtCenter);
+            m_playlistView->setCurrentIndex(modelIndex);
+            return true;
+        }
+        return false;
+    };
+
+    if (m_viewStack->currentWidget() == m_playlistView && jumpInPlaylistView())
+        return;
+    if (m_viewStack->currentWidget() == m_tracksView && jumpInTracksView())
+        return;
+
+    LibraryTreeModel::FilterSelection nowPlaying;
+    nowPlaying.kind = LibraryTreeModel::NodeKind::NowPlaying;
+    const QModelIndex nowPlayingIndex = m_treeModel->findIndex(nowPlaying);
+    if (!nowPlayingIndex.isValid())
+        return;
+
+    m_currentSelection = m_treeModel->selectionForIndex(nowPlayingIndex);
+    selectSidebarIndex(nowPlayingIndex);
+    if (m_searchInput && !m_searchInput->text().isEmpty())
+        m_searchInput->clear();
+    else
+        applyCurrentView();
+    if (m_viewStack->currentWidget() == m_tracksView)
+        jumpInTracksView();
 }
 
 void MainWindow::removeSelectedPlaylistTrack(int row)

@@ -28,6 +28,7 @@ public:
     std::optional<Track> trackAtPoint(const QRect &optionRect,
                                       const QModelIndex &index,
                                       const QPoint &pos) const;
+    QRect trackRowVisualRect(const QRect &itemRect, int trackIndex) const;
 
 signals:
     void trackActivated(const QString &filePath, qint64 trackId, int occurrence);

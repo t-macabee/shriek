@@ -139,7 +139,7 @@ QMainWindow {
 #sidebarView QScrollBar::handle:vertical,
 #trackListView QScrollBar::handle:vertical,
 #playlistView QScrollBar::handle:vertical {
-    background: #2d3340;
+    background: #3a4152;
     min-height: 30px;
     border-radius: 3px;
     border: none;

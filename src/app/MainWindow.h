@@ -25,6 +25,7 @@ class QListView;
 class QMenu;
 class QModelIndex;
 class QProgressBar;
+class QShortcut;
 class QSplitter;
 class QStackedWidget;
 class QTimer;
@@ -60,6 +61,8 @@ private:
     void updateActiveTrackUi(const Track &track);
     void syncNextQueuedFile();
     void applyCurrentView();
+    void jumpToPlayingTrack();
+    void addToPlaylistSubmenu(QMenu *menu, const Track &track);
     void refreshNowPlayingIfActive();
     QVector<LibraryTreeModel::FilterSelection> expandedSidebarSelections() const;
     void restoreSidebarExpansion(const QVector<LibraryTreeModel::FilterSelection> &selections);
@@ -88,6 +91,8 @@ private:
     QToolButton *m_searchScopeButton = nullptr;
     QLineEdit *m_searchInput = nullptr;
     QTimer *m_searchTimer = nullptr;
+    QShortcut *m_playPauseShortcut = nullptr;
+    QAction *m_jumpAction = nullptr;
     QSplitter *m_splitter = nullptr;
     SidebarTreeView *m_sidebarView = nullptr;
     LibraryTreeModel *m_treeModel = nullptr;

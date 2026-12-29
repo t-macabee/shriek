@@ -125,18 +125,19 @@ void LibraryTreeModel::populate(const QVector<Track> &tracks,
     for (const Track &track : tracks) {
         const QString artist = effectiveArtist(track);
         const QString album = effectiveAlbum(track);
-        const QString genre = effectiveGenre(track);
         const QString artistKey = artist.toLower();
         const QString albumKey = album.toLower();
-        const QString genreKey = genre.toLower();
 
         if (!artistLabels.contains(artistKey))
             artistLabels.insert(artistKey, artist);
         auto &albumMap = albumsByArtist[artistKey];
         if (!albumMap.contains(albumKey))
             albumMap.insert(albumKey, album);
-        if (!genreLabels.contains(genreKey))
-            genreLabels.insert(genreKey, genre);
+        for (const QString &genre : trackGenreList(track)) {
+            const QString genreKey = genre.toLower();
+            if (!genreLabels.contains(genreKey))
+                genreLabels.insert(genreKey, genre);
+        }
 
         if (!track.dirPath.isEmpty())
             uniqueDirs.insert(track.dirPath);

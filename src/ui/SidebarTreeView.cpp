@@ -11,6 +11,9 @@
 
 namespace {
 
+constexpr int kSidebarEdgePad = 10;
+constexpr qreal kChevronRightMargin = 8.0;
+
 class SidebarItemDelegate final : public QStyledItemDelegate
 {
 public:
@@ -34,8 +37,8 @@ public:
         const QRect rowRect = option.rect.adjusted(0, topGap, 0, 0);
 
         if (const auto *view = qobject_cast<const QTreeView *>(option.widget)) {
-            const int fullLeft = 8;
-            const int fullRight = view->viewport()->width() - 8;
+            const int fullLeft = kSidebarEdgePad;
+            const int fullRight = view->viewport()->width() - kSidebarEdgePad;
             const QRect bgRect(fullLeft, rowRect.top() + 1, std::max(0, fullRight - fullLeft), rowRect.height() - 2);
             if (isSelected) {
                 painter->setPen(Qt::NoPen);
@@ -111,8 +114,8 @@ void SidebarTreeView::drawBranches(QPainter *painter, const QRect &rect, const Q
     if (isSelected || isHovered) {
         painter->save();
         painter->setRenderHint(QPainter::Antialiasing, true);
-        const int fullLeft = 8;
-        const int fullRight = viewport()->width() - 8;
+        const int fullLeft = kSidebarEdgePad;
+        const int fullRight = viewport()->width() - kSidebarEdgePad;
         const QRect bgRect(fullLeft, rowRect.top() + 1, std::max(0, fullRight - fullLeft), rowRect.height() - 2);
         painter->setPen(Qt::NoPen);
         painter->setBrush(QColor(isSelected ? QStringLiteral("#20252f")
@@ -139,7 +142,7 @@ void SidebarTreeView::drawBranches(QPainter *painter, const QRect &rect, const Q
     painter->setPen(pen);
     painter->setBrush(Qt::NoBrush);
 
-    const qreal cx = rect.right() - 6.0;
+    const qreal cx = rect.right() - kChevronRightMargin;
     const qreal cy = rowRect.center().y() + 0.5;
     const qreal half = 2.8;
 

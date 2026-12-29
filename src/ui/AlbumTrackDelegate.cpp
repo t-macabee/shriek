@@ -33,6 +33,7 @@ constexpr int kDurationWidth = 58;
 constexpr int kStarSize = 12;
 constexpr int kStarGap = 5;
 constexpr int kStarMarginX = 4;
+constexpr int kMaxContentWidth = 1100;
 
 int bodyHeight(const AlbumGroup &album)
 {
@@ -44,10 +45,18 @@ int itemHeight(const AlbumGroup &album)
     return kTopPadding + kHeaderHeight + kHeaderGap + bodyHeight(album) + kBottomPadding;
 }
 
+QRect contentRect(const QRect &optionRect)
+{
+    const int width = std::min(optionRect.width(), kMaxContentWidth);
+    const int left = optionRect.left() + (optionRect.width() - width) / 2;
+    return QRect(left, optionRect.top(), width, optionRect.height());
+}
+
 QRect coverRect(const QRect &optionRect)
 {
+    const QRect content = contentRect(optionRect);
     return QRect(
-        optionRect.left() + kOuterPadX,
+        content.left() + kOuterPadX,
         optionRect.top() + kTopPadding + kHeaderHeight + kHeaderGap,
         kCoverSize,
         kCoverSize);
@@ -55,9 +64,10 @@ QRect coverRect(const QRect &optionRect)
 
 QRect trackRowRect(const QRect &optionRect, int trackIndex)
 {
-    const int x = optionRect.left() + kOuterPadX + kCoverSize + kCoverGap;
+    const QRect content = contentRect(optionRect);
+    const int x = content.left() + kOuterPadX + kCoverSize + kCoverGap;
     const int y = optionRect.top() + kTopPadding + kHeaderHeight + kHeaderGap + trackIndex * kTrackHeight;
-    const int width = optionRect.right() - kOuterPadX - x + 1;
+    const int width = content.right() - kOuterPadX - x + 1;
     return QRect(x, y, width, kTrackHeight);
 }
 
@@ -178,10 +188,11 @@ void AlbumTrackDelegate::paint(QPainter *painter, const QStyleOptionViewItem &op
     painter->fillRect(option.rect, QColor(QStringLiteral("#16191f")));
     painter->setRenderHint(QPainter::Antialiasing, true);
 
+    const QRect content = contentRect(option.rect);
     const QRect headerRect(
-        option.rect.left() + kOuterPadX,
-        option.rect.top() + kTopPadding,
-        std::max(0, option.rect.width() - 2 * kOuterPadX),
+        content.left() + kOuterPadX,
+        content.top() + kTopPadding,
+        std::max(0, content.width() - 2 * kOuterPadX),
         kHeaderHeight);
 
     qint64 totalAlbumSec = 0;
@@ -364,8 +375,8 @@ void AlbumTrackDelegate::paint(QPainter *painter, const QStyleOptionViewItem &op
                 painter->setBrush(QColor(QStringLiteral("#e06c4e")));
                 painter->drawPolygon(starPolygon(center, kStarSize / 2.0));
             } else {
-                painter->setBrush(QColor(isHovered ? QStringLiteral("#4a5263") : QStringLiteral("#313745")));
-                painter->drawEllipse(center, 1.8, 1.8);
+                painter->setBrush(QColor(isHovered ? QStringLiteral("#5d687d") : QStringLiteral("#434c5f")));
+                painter->drawEllipse(center, 1.9, 1.9);
             }
         }
 
@@ -492,6 +503,11 @@ void AlbumTrackDelegate::setPlayingTrackId(qint64 trackId, int occurrence)
 void AlbumTrackDelegate::clearHover()
 {
     m_hoveredTrackId = -1;
+}
+
+QRect AlbumTrackDelegate::trackRowVisualRect(const QRect &itemRect, int trackIndex) const
+{
+    return trackRowRect(itemRect, trackIndex);
 }
 
 std::optional<Track> AlbumTrackDelegate::trackAtPoint(const QRect &optionRect,

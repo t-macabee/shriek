@@ -100,4 +100,22 @@ inline QString effectiveGenre(const Track &track)
     return track.genre.isEmpty() ? QStringLiteral("Unknown Genre") : track.genre;
 }
 
+inline QStringList trackGenreList(const Track &track)
+{
+    const QString raw = track.genre.trimmed();
+    if (raw.isEmpty())
+        return {QStringLiteral("Unknown Genre")};
+
+    QStringList genres;
+    const QStringList parts = raw.split(QLatin1Char('/'), Qt::SkipEmptyParts);
+    for (const QString &part : parts) {
+        const QString trimmed = part.trimmed();
+        if (!trimmed.isEmpty() && !genres.contains(trimmed, Qt::CaseInsensitive))
+            genres.append(trimmed);
+    }
+    if (genres.isEmpty())
+        genres.append(raw);
+    return genres;
+}
+
 Q_DECLARE_METATYPE(ScanSummary)

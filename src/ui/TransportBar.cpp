@@ -287,7 +287,7 @@ TransportBar::TransportBar(AudioPlayer *player, QWidget *parent)
     m_timeLabel = new QLabel(this);
     m_timeLabel->setObjectName(QStringLiteral("timeLabel"));
     m_timeLabel->setText(QStringLiteral("0:00 / 0:00"));
-    m_timeLabel->setMinimumWidth(104);
+    m_timeLabel->setMinimumWidth(140);
 
     m_muteButton = new QPushButton(this);
     m_muteButton->setCheckable(true);
