@@ -250,7 +250,6 @@ void AudioPlayer::handleEvent(const mpv_event *event)
             if (m_queuedEntryId != 0 && m_queuedEntryId == m_currentEntryId) {
                 m_queuedNextFile.clear();
                 m_queuedEntryId = 0;
-                m_queuedEntryIndex = -1;
             }
         }
         break;
@@ -269,7 +268,6 @@ void AudioPlayer::handleEvent(const mpv_event *event)
                 const bool queuedEntryConfirmed = m_queuedEntryId != 0;
                 m_queuedNextFile.clear();
                 m_queuedEntryId = 0;
-                m_queuedEntryIndex = -1;
                 m_currentEntryId = 0;
                 if (queuedEntryConfirmed) {
                     m_currentFile = nextFile;
@@ -282,14 +280,12 @@ void AudioPlayer::handleEvent(const mpv_event *event)
             } else {
                 m_currentEntryId = 0;
                 m_queuedEntryId = 0;
-                m_queuedEntryIndex = -1;
                 emit trackEnded();
             }
         } else if (end->reason == MPV_END_FILE_REASON_ERROR) {
             m_currentEntryId = 0;
             m_queuedNextFile.clear();
             m_queuedEntryId = 0;
-            m_queuedEntryIndex = -1;
             emit errorOccurred(QString::fromUtf8(mpv_error_string(end->error)));
         }
         break;
@@ -306,7 +302,6 @@ void AudioPlayer::updatePlaylistState(const mpv_node *playlist)
 
     const mpv_node_list *entries = playlist->u.list;
     qint64 queuedId = 0;
-    int queuedIndex = -1;
     if (!m_queuedNextFile.isEmpty()) {
         for (int i = entries->num - 1; i >= 0; --i) {
             const mpv_node &entry = entries->values[i];
@@ -323,19 +318,15 @@ void AudioPlayer::updatePlaylistState(const mpv_node *playlist)
                 continue;
             if (QString::fromUtf8(fileNode->u.string) == m_queuedNextFile) {
                 queuedId = id;
-                queuedIndex = i;
                 break;
             }
         }
     }
 
-    if (!m_queuedNextFile.isEmpty() && queuedId != 0) {
+    if (!m_queuedNextFile.isEmpty() && queuedId != 0)
         m_queuedEntryId = queuedId;
-        m_queuedEntryIndex = queuedIndex;
-    } else {
+    else
         m_queuedEntryId = 0;
-        m_queuedEntryIndex = -1;
-    }
 }
 
 void AudioPlayer::updateState()
@@ -370,7 +361,6 @@ void AudioPlayer::loadFile(const QString &filePath)
     m_queuedNextFile.clear();
     m_currentEntryId = 0;
     m_queuedEntryId = 0;
-    m_queuedEntryIndex = -1;
 
     int pauseFlag = 0;
     mpv_set_property_async(m_mpv, 0, "pause", MPV_FORMAT_FLAG, &pauseFlag);
@@ -425,7 +415,6 @@ void AudioPlayer::stop()
     m_queuedNextFile.clear();
     m_currentEntryId = 0;
     m_queuedEntryId = 0;
-    m_queuedEntryIndex = -1;
     const char *args[] = {"stop", nullptr};
     sendCommandAsync(args);
 }
@@ -465,7 +454,6 @@ void AudioPlayer::setNextFile(const QString &filePath)
         const QString queuedFile = m_queuedNextFile;
         m_queuedNextFile.clear();
         m_queuedEntryId = 0;
-        m_queuedEntryIndex = -1;
         removeQueuedEntry(queuedEntryId, queuedFile);
     }
 

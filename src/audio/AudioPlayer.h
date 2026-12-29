@@ -78,7 +78,6 @@ private:
     QString m_queuedNextFile;
     qint64 m_currentEntryId = 0;
     qint64 m_queuedEntryId = 0;
-    int m_queuedEntryIndex = -1;
     double m_position = 0.0;
     double m_duration = 0.0;
     int m_volume = 80;
