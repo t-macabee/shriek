@@ -6,6 +6,8 @@
 
 #include <array>
 
+#include "audio/PlaybackQueue.h"
+
 class Settings final
 {
 public:
@@ -25,6 +27,8 @@ public:
 
     bool isRepeat() const;
     void setRepeat(bool enabled);
+    PlaybackQueue::RepeatMode repeatMode() const;
+    void setRepeatMode(PlaybackQueue::RepeatMode mode);
 
     bool isEqualizerEnabled() const;
     void setEqualizerEnabled(bool enabled);

@@ -359,11 +359,13 @@ void AlbumTrackDelegate::paint(QPainter *painter, const QStyleOptionViewItem &op
         const Track &track = album->tracks.at(i);
         const int occurrence = trackOccurrences[track.id]++;
         const QRect row = trackRowRect(option.rect, i);
+        const int totalOccurrences = totalTrackOccurrences.value(track.id);
         const bool isPlaying = track.id == m_playingTrackId
-            && (occurrence == m_playingOccurrence
-                || totalTrackOccurrences.value(track.id) == 1);
-        const bool isSelected = track.id == m_selectedTrackId;
-        const bool isHovered = track.id == m_hoveredTrackId;
+            && (occurrence == m_playingOccurrence || totalOccurrences == 1);
+        const bool isSelected = track.id == m_selectedTrackId
+            && (occurrence == m_selectedTrackOccurrence || totalOccurrences == 1);
+        const bool isHovered = track.id == m_hoveredTrackId
+            && (occurrence == m_hoveredTrackOccurrence || totalOccurrences == 1);
 
         if (isPlaying) {
             painter->setPen(Qt::NoPen);
@@ -450,10 +452,20 @@ bool AlbumTrackDelegate::editorEvent(QEvent *event, QAbstractItemModel *model,
         const QPoint pos = mouse->position().toPoint();
         int trackIndex = -1;
         qint64 hoveredId = -1;
-        if (trackIndexAtPoint(option.rect, *album, pos, &trackIndex))
-            hoveredId = album->tracks.at(trackIndex).id;
-        if (hoveredId != m_hoveredTrackId) {
+        int hoveredOccurrence = -1;
+        if (trackIndexAtPoint(option.rect, *album, pos, &trackIndex)) {
+            const Track &track = album->tracks.at(trackIndex);
+            hoveredId = track.id;
+            for (int i = 0; i < trackIndex; ++i) {
+                if (album->tracks.at(i).id == track.id)
+                    ++hoveredOccurrence;
+            }
+            ++hoveredOccurrence;
+        }
+        if (hoveredId != m_hoveredTrackId
+            || hoveredOccurrence != m_hoveredTrackOccurrence) {
             m_hoveredTrackId = hoveredId;
+            m_hoveredTrackOccurrence = hoveredOccurrence;
             repaintView(option);
         }
         return false;
@@ -470,7 +482,13 @@ bool AlbumTrackDelegate::editorEvent(QEvent *event, QAbstractItemModel *model,
         const Track &track = album->tracks.at(trackIndex);
         const QRect row = trackRowRect(option.rect, trackIndex);
         if (row.contains(pos)) {
+            int occurrence = 0;
+            for (int i = 0; i < trackIndex; ++i) {
+                if (album->tracks.at(i).id == track.id)
+                    ++occurrence;
+            }
             m_selectedTrackId = track.id;
+            m_selectedTrackOccurrence = occurrence;
             repaintView(option);
             return true;
         }
@@ -511,6 +529,7 @@ void AlbumTrackDelegate::setPlayingTrackId(qint64 trackId, int occurrence)
 void AlbumTrackDelegate::clearHover()
 {
     m_hoveredTrackId = -1;
+    m_hoveredTrackOccurrence = -1;
 }
 
 QRect AlbumTrackDelegate::trackRowVisualRect(const QRect &itemRect, int trackIndex) const

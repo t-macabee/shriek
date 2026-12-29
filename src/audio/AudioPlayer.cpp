@@ -24,6 +24,49 @@ const mpv_node *findNodeMapValue(const mpv_node_list *list, const char *key)
     return nullptr;
 }
 
+int findPlaylistIndexById(const mpv_node *playlist, qint64 entryId)
+{
+    if (!playlist || playlist->format != MPV_FORMAT_NODE_ARRAY || !playlist->u.list)
+        return -1;
+    const mpv_node_list *entries = playlist->u.list;
+    for (int i = 0; i < entries->num; ++i) {
+        const mpv_node &entry = entries->values[i];
+        if (entry.format != MPV_FORMAT_NODE_MAP || !entry.u.list)
+            continue;
+        const mpv_node *idNode = findNodeMapValue(entry.u.list, "id");
+        if (!idNode || idNode->format != MPV_FORMAT_INT64)
+            continue;
+        if (idNode->u.int64 == entryId)
+            return i;
+    }
+    return -1;
+}
+
+int findPlaylistIndexByFilename(const mpv_node *playlist,
+                                const QString &filePath,
+                                qint64 currentEntryId)
+{
+    if (!playlist || playlist->format != MPV_FORMAT_NODE_ARRAY || !playlist->u.list)
+        return -1;
+    const mpv_node_list *entries = playlist->u.list;
+    for (int i = entries->num - 1; i >= 0; --i) {
+        const mpv_node &entry = entries->values[i];
+        if (entry.format != MPV_FORMAT_NODE_MAP || !entry.u.list)
+            continue;
+        const mpv_node *idNode = findNodeMapValue(entry.u.list, "id");
+        if (idNode && idNode->format == MPV_FORMAT_INT64
+            && currentEntryId != 0 && idNode->u.int64 == currentEntryId) {
+            continue;
+        }
+        const mpv_node *fileNode = findNodeMapValue(entry.u.list, "filename");
+        if (!fileNode || fileNode->format != MPV_FORMAT_STRING || !fileNode->u.string)
+            continue;
+        if (QString::fromUtf8(fileNode->u.string) == filePath)
+            return i;
+    }
+    return -1;
+}
+
 }
 
 AudioPlayer::AudioPlayer(QObject *parent)
@@ -205,6 +248,7 @@ void AudioPlayer::handleEvent(const mpv_event *event)
         if (start) {
             m_currentEntryId = start->playlist_entry_id;
             if (m_queuedEntryId != 0 && m_queuedEntryId == m_currentEntryId) {
+                m_queuedNextFile.clear();
                 m_queuedEntryId = 0;
                 m_queuedEntryIndex = -1;
             }
@@ -285,11 +329,9 @@ void AudioPlayer::updatePlaylistState(const mpv_node *playlist)
         }
     }
 
-    if (!m_queuedNextFile.isEmpty()) {
-        if (queuedId != 0) {
-            m_queuedEntryId = queuedId;
-            m_queuedEntryIndex = queuedIndex;
-        }
+    if (!m_queuedNextFile.isEmpty() && queuedId != 0) {
+        m_queuedEntryId = queuedId;
+        m_queuedEntryIndex = queuedIndex;
     } else {
         m_queuedEntryId = 0;
         m_queuedEntryIndex = -1;
@@ -370,6 +412,11 @@ void AudioPlayer::togglePlayPause()
         play();
 }
 
+void AudioPlayer::clearCurrentFile()
+{
+    m_currentFile.clear();
+}
+
 void AudioPlayer::stop()
 {
     if (!m_mpv)
@@ -383,6 +430,29 @@ void AudioPlayer::stop()
     sendCommandAsync(args);
 }
 
+void AudioPlayer::removeQueuedEntry(qint64 entryId, const QString &filePath)
+{
+    if (!m_mpv || (entryId == 0 && filePath.isEmpty()))
+        return;
+
+    mpv_node playlist;
+    std::memset(&playlist, 0, sizeof(playlist));
+    int removeIndex = -1;
+    if (mpv_get_property(m_mpv, "playlist", MPV_FORMAT_NODE, &playlist) >= 0) {
+        if (entryId != 0)
+            removeIndex = findPlaylistIndexById(&playlist, entryId);
+        else if (!filePath.isEmpty())
+            removeIndex = findPlaylistIndexByFilename(&playlist, filePath, m_currentEntryId);
+        mpv_free_node_contents(&playlist);
+    }
+    if (removeIndex < 0)
+        return;
+
+    const QByteArray indexBytes = QByteArray::number(removeIndex);
+    const char *rmArgs[] = {"playlist-remove", indexBytes.constData(), nullptr};
+    sendCommandAsync(rmArgs);
+}
+
 void AudioPlayer::setNextFile(const QString &filePath)
 {
     if (!m_mpv)
@@ -391,13 +461,12 @@ void AudioPlayer::setNextFile(const QString &filePath)
         return;
 
     if (!m_queuedNextFile.isEmpty()) {
-        const int removeIndex = m_queuedEntryIndex >= 0 ? m_queuedEntryIndex : 1;
+        const qint64 queuedEntryId = m_queuedEntryId;
+        const QString queuedFile = m_queuedNextFile;
         m_queuedNextFile.clear();
         m_queuedEntryId = 0;
         m_queuedEntryIndex = -1;
-        const QByteArray indexBytes = QByteArray::number(removeIndex);
-        const char *rmArgs[] = {"playlist-remove", indexBytes.constData(), nullptr};
-        sendCommandAsync(rmArgs);
+        removeQueuedEntry(queuedEntryId, queuedFile);
     }
 
     if (filePath.isEmpty())

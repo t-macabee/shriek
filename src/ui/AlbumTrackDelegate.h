@@ -39,5 +39,7 @@ private:
     qint64 m_playingTrackId = -1;
     int m_playingOccurrence = 0;
     qint64 m_selectedTrackId = -1;
+    int m_selectedTrackOccurrence = 0;
     qint64 m_hoveredTrackId = -1;
+    int m_hoveredTrackOccurrence = -1;
 };

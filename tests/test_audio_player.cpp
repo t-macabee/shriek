@@ -16,6 +16,7 @@ private slots:
     void defaultsBeforeInitialize();
     void initializeAndPropertyUpdates();
     void loadFileAndCommands();
+    void clearCurrentFilePreventsReplay();
 };
 
 void AudioPlayerTest::initTestCase()
@@ -95,6 +96,26 @@ void AudioPlayerTest::loadFileAndCommands()
     player.setNextFile(QStringLiteral("/tmp/shriek-queued.flac"));
     player.setNextFile(QString());
     player.stop();
+}
+
+void AudioPlayerTest::clearCurrentFilePreventsReplay()
+{
+    AudioPlayer player;
+    QVERIFY(player.initialize(80));
+
+    const QString trackPath = QStringLiteral("/tmp/shriek-nonexistent-track.flac");
+    player.loadFile(trackPath);
+    QCOMPARE(player.currentFile(), trackPath);
+
+    player.stop();
+    QCOMPARE(player.currentFile(), trackPath);
+
+    player.clearCurrentFile();
+    QCOMPARE(player.currentFile(), QString());
+
+    QSignalSpy replaySpy(&player, &AudioPlayer::trackReplayed);
+    player.play();
+    QCOMPARE(replaySpy.count(), 0);
 }
 
 QTEST_GUILESS_MAIN(AudioPlayerTest)

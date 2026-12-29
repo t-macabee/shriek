@@ -14,6 +14,7 @@ const QString kVolumeKey = QStringLiteral("audio/volume");
 const QString kMutedKey = QStringLiteral("audio/muted");
 const QString kShuffleKey = QStringLiteral("playback/shuffle");
 const QString kRepeatKey = QStringLiteral("playback/repeat");
+const QString kRepeatModeKey = QStringLiteral("playback/repeat_mode");
 const QString kEqualizerEnabledKey = QStringLiteral("audio/eq_enabled");
 const QString kEqualizerPreampKey = QStringLiteral("audio/eq_preamp");
 const QString kEqualizerBandsKey = QStringLiteral("audio/eq_bands");
@@ -104,16 +105,48 @@ void Settings::setShuffle(bool enabled)
     settings.setValue(kShuffleKey, enabled);
 }
 
-bool Settings::isRepeat() const
+PlaybackQueue::RepeatMode Settings::repeatMode() const
 {
     QSettings settings;
-    return settings.value(kRepeatKey, false).toBool();
+    const QString stored = settings.value(kRepeatModeKey).toString();
+    if (stored.compare(QStringLiteral("Track"), Qt::CaseInsensitive) == 0
+        || stored.compare(QStringLiteral("One"), Qt::CaseInsensitive) == 0) {
+        return PlaybackQueue::RepeatMode::One;
+    }
+    if (stored.compare(QStringLiteral("Playlist"), Qt::CaseInsensitive) == 0
+        || stored.compare(QStringLiteral("All"), Qt::CaseInsensitive) == 0) {
+        return PlaybackQueue::RepeatMode::All;
+    }
+    if (stored.compare(QStringLiteral("None"), Qt::CaseInsensitive) == 0
+        || stored.compare(QStringLiteral("Off"), Qt::CaseInsensitive) == 0) {
+        return PlaybackQueue::RepeatMode::Off;
+    }
+    return settings.value(kRepeatKey, false).toBool()
+        ? PlaybackQueue::RepeatMode::All
+        : PlaybackQueue::RepeatMode::Off;
+}
+
+void Settings::setRepeatMode(PlaybackQueue::RepeatMode mode)
+{
+    QSettings settings;
+    QString stored = QStringLiteral("None");
+    if (mode == PlaybackQueue::RepeatMode::One)
+        stored = QStringLiteral("Track");
+    else if (mode == PlaybackQueue::RepeatMode::All)
+        stored = QStringLiteral("Playlist");
+    settings.setValue(kRepeatModeKey, stored);
+    settings.setValue(kRepeatKey, mode != PlaybackQueue::RepeatMode::Off);
+}
+
+bool Settings::isRepeat() const
+{
+    return repeatMode() != PlaybackQueue::RepeatMode::Off;
 }
 
 void Settings::setRepeat(bool enabled)
 {
-    QSettings settings;
-    settings.setValue(kRepeatKey, enabled);
+    setRepeatMode(enabled ? PlaybackQueue::RepeatMode::All
+                          : PlaybackQueue::RepeatMode::Off);
 }
 
 bool Settings::isEqualizerEnabled() const

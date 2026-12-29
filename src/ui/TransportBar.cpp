@@ -378,7 +378,7 @@ TransportBar::TransportBar(AudioPlayer *player, QWidget *parent)
     connect(m_seekSlider, &QSlider::actionTriggered, this, [this](int) {
         if (m_userSeeking || m_duration <= 0.0)
             return;
-        const double target = (m_seekSlider->value() / 1000.0) * m_duration;
+        const double target = (m_seekSlider->sliderPosition() / 1000.0) * m_duration;
         updateTimeLabel(target);
         if (m_player)
             m_player->seekSeconds(target);

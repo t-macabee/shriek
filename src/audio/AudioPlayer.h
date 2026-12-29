@@ -45,6 +45,7 @@ public slots:
     void pause();
     void togglePlayPause();
     void stop();
+    void clearCurrentFile();
     void seekSeconds(double seconds);
     void setVolume(int volume);
     void setMuted(bool muted);
@@ -69,6 +70,7 @@ private:
     void updatePlaylistState(const mpv_node *playlist);
     void updateState();
     void sendCommandAsync(const char *const *args);
+    void removeQueuedEntry(qint64 entryId, const QString &filePath);
 
     mpv_handle *m_mpv = nullptr;
     PlaybackState m_state = PlaybackState::Stopped;

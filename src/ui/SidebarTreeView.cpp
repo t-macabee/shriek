@@ -35,7 +35,7 @@ SidebarRowVisual sidebarRowVisual(const QRect &rowRect, int viewportWidth)
                            rowRect.top() + 1,
                            std::max(0, fullRight - fullLeft),
                            rowRect.height() - 2);
-    const QRectF pill(fullLeft,
+    const QRectF pill(static_cast<qreal>(fullLeft) + 0.5,
                       background.top() + 5,
                       3.0,
                       std::max(4, background.height() - 10));
@@ -191,7 +191,7 @@ void SidebarTreeView::drawBranches(QPainter *painter, const QRect &rect, const Q
 
     const qreal cx = rect.right() - kChevronRightMargin;
     const qreal cy = rowRect.center().y() + 0.5;
-    const qreal half = 2.8;
+    const qreal half = 2.4;
 
     QPolygonF chevron;
     if (expanded) {

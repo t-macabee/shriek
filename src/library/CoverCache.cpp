@@ -231,7 +231,13 @@ QString resolveArtUrlInWorker(const QString &dirPath, const QString &trackPath)
     if (!QDir().mkpath(cacheDir))
         return QString();
 
-    const QByteArray hash = QCryptographicHash::hash(trackPath.toUtf8(), QCryptographicHash::Sha1);
+    const QFileInfo trackInfo(trackPath);
+    const QByteArray hashInput = trackPath.toUtf8()
+        + QByteArrayLiteral("\n")
+        + QByteArray::number(trackInfo.size())
+        + QByteArrayLiteral("\n")
+        + QByteArray::number(trackInfo.lastModified().toSecsSinceEpoch());
+    const QByteArray hash = QCryptographicHash::hash(hashInput, QCryptographicHash::Sha1);
     const QString fileName = QStringLiteral("mpris_cover_%1.png")
         .arg(QString::fromLatin1(hash.toHex()));
     const QString savedPath = cacheDir + QLatin1Char('/') + fileName;
@@ -346,7 +352,6 @@ QPixmap CoverCache::lookupOrRequest(const QString &dirPath, const QString &sampl
 void CoverCache::clear()
 {
     m_generation.fetch_add(1);
-    m_artSeq.fetch_add(1);
     m_cache.clear();
     m_pending.clear();
     m_missing.clear();

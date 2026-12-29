@@ -135,36 +135,51 @@ int main(int argc, char *argv[])
         delete state;
     };
 
+    const auto rejectIpcConnection = [&cleanupIpcConnection](QLocalSocket *connection) {
+        cleanupIpcConnection(connection);
+        connection->disconnectFromServer();
+        connection->deleteLater();
+    };
+
     const auto handleIpcData = [&](QLocalSocket *connection) {
         IpcConnectionState *state = ipcConnections.value(connection);
         if (!state)
             return;
 
-        state->buffer += connection->readAll();
-        if (state->timeout)
-            state->timeout->start();
-
+        constexpr qsizetype kLengthFieldSize = sizeof(quint32);
         if (!state->haveSize) {
-            if (state->buffer.size() < static_cast<int>(sizeof(quint32)))
+            const qsizetype needed = kLengthFieldSize - state->buffer.size();
+            if (needed > 0) {
+                const QByteArray chunk = connection->read(needed);
+                if (chunk.isEmpty())
+                    return;
+                state->buffer += chunk;
+            }
+            if (state->buffer.size() < kLengthFieldSize)
                 return;
-            QDataStream sizeStream(state->buffer.left(static_cast<int>(sizeof(quint32))));
+
+            QDataStream sizeStream(state->buffer.left(static_cast<int>(kLengthFieldSize)));
             sizeStream.setVersion(QDataStream::Qt_6_0);
             sizeStream >> state->payloadSize;
             if (sizeStream.status() != QDataStream::Ok
                 || state->payloadSize > kMaxIpcPayloadSize) {
-                cleanupIpcConnection(connection);
-                connection->disconnectFromServer();
-                connection->deleteLater();
+                rejectIpcConnection(connection);
                 return;
             }
             state->haveSize = true;
         }
 
-        const qsizetype totalSize = static_cast<qsizetype>(sizeof(quint32)) + state->payloadSize;
+        const qsizetype totalSize = kLengthFieldSize + static_cast<qsizetype>(state->payloadSize);
+        const qsizetype remaining = totalSize - state->buffer.size();
+        if (remaining > 0) {
+            const QByteArray chunk = connection->read(remaining);
+            if (!chunk.isEmpty())
+                state->buffer += chunk;
+        }
         if (state->buffer.size() < totalSize)
             return;
 
-        QDataStream payloadStream(state->buffer.mid(static_cast<int>(sizeof(quint32)),
+        QDataStream payloadStream(state->buffer.mid(static_cast<int>(kLengthFieldSize),
                                                     static_cast<int>(state->payloadSize)));
         payloadStream.setVersion(QDataStream::Qt_6_0);
         QStringList paths;
@@ -178,9 +193,7 @@ int main(int argc, char *argv[])
             }
         }
 
-        cleanupIpcConnection(connection);
-        connection->disconnectFromServer();
-        connection->deleteLater();
+        rejectIpcConnection(connection);
     };
 
     QObject::connect(&server, &QLocalServer::newConnection, &window, [&]() {
@@ -219,5 +232,12 @@ int main(int argc, char *argv[])
     if (!files.isEmpty())
         window.openExternalFiles(files);
 
-    return app.exec();
+    const int exitCode = app.exec();
+    const QList<QLocalSocket *> remainingConnections = ipcConnections.keys();
+    for (QLocalSocket *connection : remainingConnections) {
+        cleanupIpcConnection(connection);
+        connection->disconnectFromServer();
+        delete connection;
+    }
+    return exitCode;
 }

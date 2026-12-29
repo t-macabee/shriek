@@ -100,7 +100,7 @@ private slots:
     void arbitraryImageIsFinalFallback();
     void resolveArtUrlForFolderImage();
     void resolveArtUrlForEmbeddedCover();
-    void clearCancelsPendingArtUrlResolution();
+    void clearPreservesPendingArtUrlResolution();
 
 private:
     void verifyResolvedCover(CoverCache &cache,
@@ -267,7 +267,7 @@ void CoverCacheTest::resolveArtUrlForEmbeddedCover()
     QCOMPARE(QColor(image.pixel(0, 0)), embeddedColor);
 }
 
-void CoverCacheTest::clearCancelsPendingArtUrlResolution()
+void CoverCacheTest::clearPreservesPendingArtUrlResolution()
 {
     QTemporaryDir dir;
     QVERIFY(dir.isValid());
@@ -275,7 +275,8 @@ void CoverCacheTest::clearCancelsPendingArtUrlResolution()
 
     const QString albumDir = dir.filePath(QStringLiteral("album"));
     const QString trackPath = albumDir + QStringLiteral("/track.mp3");
-    QVERIFY(saveSolidPng(albumDir + QStringLiteral("/cover.png"), QColor(20, 160, 80)));
+    const QString coverPath = albumDir + QStringLiteral("/cover.png");
+    QVERIFY(saveSolidPng(coverPath, QColor(20, 160, 80)));
     QVERIFY(writeSilentMpegFile(trackPath));
 
     CoverCache cache;
@@ -283,8 +284,10 @@ void CoverCacheTest::clearCancelsPendingArtUrlResolution()
     cache.resolveArtUrlAsync(albumDir, trackPath);
     cache.clear();
 
-    QTest::qWait(250);
-    QCOMPARE(spy.count(), 0);
+    QVERIFY(spy.wait(5000));
+    QCOMPARE(spy.count(), 1);
+    QCOMPARE(spy.first().at(0).toString(), trackPath);
+    QCOMPARE(spy.first().at(1).toString(), QUrl::fromLocalFile(coverPath).toString());
 }
 
 QTEST_MAIN(CoverCacheTest)

@@ -1,8 +1,12 @@
 #include "app/MainWindow.h"
 
+#include <QAbstractButton>
+#include <QAbstractSpinBox>
 #include <QAction>
 #include <QActionGroup>
+#include <QApplication>
 #include <QCloseEvent>
+#include <QComboBox>
 #include <QDataStream>
 #include <QDir>
 #include <QDragEnterEvent>
@@ -25,6 +29,7 @@
 #include <QMimeData>
 #include <QPainter>
 #include <QPen>
+#include <QPlainTextEdit>
 #include <QPixmap>
 #include <QProgressBar>
 #include <QScrollBar>
@@ -34,6 +39,7 @@
 #include <QSplitter>
 #include <QStackedWidget>
 #include <QStatusBar>
+#include <QTextEdit>
 #include <QTimer>
 #include <QToolButton>
 #include <QUrl>
@@ -179,6 +185,31 @@ std::optional<LibraryTreeModel::FilterSelection> decodeSidebarSelection(const QB
     return selection;
 }
 
+bool widgetConsumesSpace(const QWidget *focus)
+{
+    if (!focus)
+        return false;
+    return qobject_cast<const QAbstractButton *>(focus)
+        || qobject_cast<const QLineEdit *>(focus)
+        || qobject_cast<const QTextEdit *>(focus)
+        || qobject_cast<const QPlainTextEdit *>(focus)
+        || qobject_cast<const QAbstractSpinBox *>(focus)
+        || qobject_cast<const QComboBox *>(focus);
+}
+
+QString loopStatusForRepeatMode(PlaybackQueue::RepeatMode mode)
+{
+    switch (mode) {
+    case PlaybackQueue::RepeatMode::One:
+        return QStringLiteral("Track");
+    case PlaybackQueue::RepeatMode::All:
+        return QStringLiteral("Playlist");
+    case PlaybackQueue::RepeatMode::Off:
+        break;
+    }
+    return QStringLiteral("None");
+}
+
 }
 
 MainWindow::MainWindow(QWidget *parent)
@@ -320,7 +351,6 @@ MainWindow::MainWindow(QWidget *parent)
     m_searchInput->setClearButtonEnabled(true);
     m_searchInput->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     m_searchInput->setFixedHeight(22);
-    m_searchInput->installEventFilter(this);
     connect(m_searchInput, &QLineEdit::textChanged, this, [this](const QString &text) {
         if (text.isEmpty()) {
             m_searchTimer->stop();
@@ -338,6 +368,15 @@ MainWindow::MainWindow(QWidget *parent)
         if (m_player)
             m_player->togglePlayPause();
     });
+    const auto updatePlayPauseShortcut = [this](QWidget *focus) {
+        if (m_playPauseShortcut)
+            m_playPauseShortcut->setEnabled(!widgetConsumesSpace(focus));
+    };
+    connect(qApp, &QApplication::focusChanged, this,
+            [updatePlayPauseShortcut](QWidget *, QWidget *now) {
+                updatePlayPauseShortcut(now);
+            });
+    updatePlayPauseShortcut(QApplication::focusWidget());
     auto *focusSearchShortcut = new QShortcut(QKeySequence(QKeySequence::Find), this);
     connect(focusSearchShortcut, &QShortcut::activated, this, [this]() {
         m_searchInput->setFocus(Qt::ShortcutFocusReason);
@@ -454,15 +493,14 @@ MainWindow::MainWindow(QWidget *parent)
         updateMprisCapabilities();
     });
     connect(m_mpris, &MprisService::loopStatusRequested, this, [this](const QString &status) {
-        const bool enabled = status != QStringLiteral("None");
-        m_transportBar->setRepeatChecked(enabled);
+        PlaybackQueue::RepeatMode repeatMode = PlaybackQueue::RepeatMode::Off;
         if (status == QStringLiteral("Track"))
-            m_queue.setRepeatMode(PlaybackQueue::RepeatMode::One);
+            repeatMode = PlaybackQueue::RepeatMode::One;
         else if (status == QStringLiteral("Playlist"))
-            m_queue.setRepeatMode(PlaybackQueue::RepeatMode::All);
-        else
-            m_queue.setRepeatMode(PlaybackQueue::RepeatMode::Off);
-        m_settings.setRepeat(enabled);
+            repeatMode = PlaybackQueue::RepeatMode::All;
+        m_transportBar->setRepeatChecked(repeatMode != PlaybackQueue::RepeatMode::Off);
+        m_queue.setRepeatMode(repeatMode);
+        m_settings.setRepeatMode(repeatMode);
         syncNextQueuedFile();
         m_mpris->setLoopStatus(status);
         updateMprisCapabilities();
@@ -743,10 +781,12 @@ MainWindow::MainWindow(QWidget *parent)
         updateMprisCapabilities();
     });
     connect(m_transportBar, &TransportBar::repeatToggled, this, [this](bool enabled) {
-        m_queue.setRepeat(enabled);
-        m_settings.setRepeat(enabled);
+        const PlaybackQueue::RepeatMode repeatMode =
+            enabled ? PlaybackQueue::RepeatMode::All : PlaybackQueue::RepeatMode::Off;
+        m_queue.setRepeatMode(repeatMode);
+        m_settings.setRepeatMode(repeatMode);
         syncNextQueuedFile();
-        m_mpris->setLoopStatus(enabled ? QStringLiteral("Playlist") : QStringLiteral("None"));
+        m_mpris->setLoopStatus(loopStatusForRepeatMode(repeatMode));
         updateMprisCapabilities();
     });
     connect(m_transportBar, &TransportBar::equalizerClicked, this, [this]() {
@@ -814,17 +854,18 @@ MainWindow::MainWindow(QWidget *parent)
     m_transportBar->setEqualizerActive(eqEnabled);
 
     m_player->setMuted(m_settings.isMuted());
+    const PlaybackQueue::RepeatMode savedRepeatMode = m_settings.repeatMode();
     m_queue.setShuffle(m_settings.isShuffle());
-    m_queue.setRepeat(m_settings.isRepeat());
+    m_queue.setRepeatMode(savedRepeatMode);
     m_transportBar->setShuffleChecked(m_settings.isShuffle());
-    m_transportBar->setRepeatChecked(m_settings.isRepeat());
+    m_transportBar->setRepeatChecked(savedRepeatMode != PlaybackQueue::RepeatMode::Off);
     connect(m_player, &AudioPlayer::volumeChanged, this, [this](int volume) {
         m_settings.setVolume(volume);
         m_mpris->setVolume(volume);
     });
     m_mpris->setVolume(savedVolume);
     m_mpris->setShuffle(m_settings.isShuffle());
-    m_mpris->setLoopStatus(m_settings.isRepeat() ? QStringLiteral("Playlist") : QStringLiteral("None"));
+    m_mpris->setLoopStatus(loopStatusForRepeatMode(savedRepeatMode));
     m_mpris->setPlaybackState(AudioPlayer::PlaybackState::Stopped);
     updateMprisCapabilities();
     m_mpris->registerOnSessionBus();
@@ -920,12 +961,6 @@ bool MainWindow::eventFilter(QObject *watched, QEvent *event)
             m_trackDelegate->clearHover();
         m_tracksView->viewport()->update();
     }
-    if (m_searchInput && watched == m_searchInput && m_playPauseShortcut) {
-        if (event->type() == QEvent::FocusIn)
-            m_playPauseShortcut->setEnabled(false);
-        else if (event->type() == QEvent::FocusOut)
-            m_playPauseShortcut->setEnabled(true);
-    }
     return QMainWindow::eventFilter(watched, event);
 }
 
@@ -1007,6 +1042,7 @@ void MainWindow::reloadLibraryView()
         const bool lostActiveTrack = previousCurrentTrack && !m_queue.currentTrack();
         if (lostActiveTrack) {
             m_player->stop();
+            m_player->clearCurrentFile();
             applyPlayingTrackId(-1);
             setWindowTitle(QStringLiteral("Shriek"));
             m_mpris->setTrack(nullptr, QString(), QString());
@@ -1290,19 +1326,47 @@ void MainWindow::jumpToPlayingTrack()
         return;
     }
 
-    const auto matchesPlaying = [&current](const Track &track) {
+    const QVector<Track> &queued = m_queue.tracks();
+    const int currentIndex = m_queue.currentIndex();
+    int playingOccurrence = 0;
+    if (currentIndex >= 0 && currentIndex < queued.size()) {
+        const Track &playing = queued.at(currentIndex);
+        for (int i = 0; i < currentIndex; ++i) {
+            const bool sameTrack = playing.id > 0
+                ? queued.at(i).id == playing.id
+                : queued.at(i).path == playing.path;
+            if (sameTrack)
+                ++playingOccurrence;
+        }
+    }
+
+    const auto matchesPlayingKey = [&current](const Track &track) {
         if (current->id > 0)
             return track.id == current->id;
         return track.path == current->path;
     };
+    const auto matchesPlaying = [&matchesPlayingKey, playingOccurrence](
+                                    const Track &track, int occurrence, int totalOccurrences) {
+        if (!matchesPlayingKey(track))
+            return false;
+        return totalOccurrences <= 1 || occurrence == playingOccurrence;
+    };
 
-    const auto jumpInTracksView = [this, &matchesPlaying]() -> bool {
+    const auto jumpInTracksView = [this, &matchesPlayingKey, &matchesPlaying]() -> bool {
         for (int row = 0; row < m_trackModel->rowCount(); ++row) {
             const AlbumGroup *album = m_trackModel->albumAt(row);
             if (!album)
                 continue;
+            int totalOccurrences = 0;
+            for (const Track &track : album->tracks) {
+                if (matchesPlayingKey(track))
+                    ++totalOccurrences;
+            }
+            int seenOccurrence = 0;
             for (int trackIndex = 0; trackIndex < album->tracks.size(); ++trackIndex) {
-                if (!matchesPlaying(album->tracks.at(trackIndex)))
+                const Track &track = album->tracks.at(trackIndex);
+                const int occurrence = matchesPlayingKey(track) ? seenOccurrence++ : 0;
+                if (!matchesPlaying(track, occurrence, totalOccurrences))
                     continue;
                 const QModelIndex modelIndex = m_trackModel->index(row);
                 QRect itemRect = m_tracksView->visualRect(modelIndex);
@@ -1326,10 +1390,18 @@ void MainWindow::jumpToPlayingTrack()
         return false;
     };
 
-    const auto jumpInPlaylistView = [this, &matchesPlaying]() -> bool {
+    const auto jumpInPlaylistView = [this, &matchesPlayingKey, &matchesPlaying]() -> bool {
         const QVector<Track> &tracks = m_playlistModel->tracks();
+        int totalOccurrences = 0;
+        for (const Track &track : tracks) {
+            if (matchesPlayingKey(track))
+                ++totalOccurrences;
+        }
+        int seenOccurrence = 0;
         for (int row = 0; row < tracks.size(); ++row) {
-            if (!matchesPlaying(tracks.at(row)))
+            const Track &track = tracks.at(row);
+            const int occurrence = matchesPlayingKey(track) ? seenOccurrence++ : 0;
+            if (!matchesPlaying(track, occurrence, totalOccurrences))
                 continue;
             const QModelIndex modelIndex = m_playlistModel->index(row);
             m_playlistView->scrollTo(modelIndex, QAbstractItemView::PositionAtCenter);
@@ -1628,7 +1700,10 @@ void MainWindow::updateMprisCapabilities()
     const bool canGoNext = m_queue.peekNext().has_value();
     const bool canGoPrevious = m_queue.currentIndex() > 0
         || (m_queue.isRepeat() && !m_queue.tracks().isEmpty());
-    m_mpris->setCapabilities(canGoNext, canGoPrevious, hasFile, hasFile, hasFile && hasDuration);
+    const bool canPause = hasFile
+        && m_player->state() != AudioPlayer::PlaybackState::Stopped;
+    m_mpris->setCapabilities(canGoNext, canGoPrevious, hasFile, canPause,
+                             hasFile && hasDuration);
 }
 
 void MainWindow::playTrack(const Track &track)

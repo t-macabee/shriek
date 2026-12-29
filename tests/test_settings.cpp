@@ -147,8 +147,19 @@ void SettingsTest::equalizerAndPlaybackRoundTrip()
     QVERIFY(reloaded.isMuted());
     QVERIFY(reloaded.isShuffle());
     QVERIFY(reloaded.isRepeat());
+    QCOMPARE(reloaded.repeatMode(), PlaybackQueue::RepeatMode::All);
     QVERIFY(reloaded.isEqualizerEnabled());
     QCOMPARE(reloaded.searchScope(), QStringLiteral("Album"));
+
+    settings.setRepeatMode(PlaybackQueue::RepeatMode::One);
+    Settings trackModeReloaded;
+    QVERIFY(trackModeReloaded.isRepeat());
+    QCOMPARE(trackModeReloaded.repeatMode(), PlaybackQueue::RepeatMode::One);
+
+    settings.setRepeat(false);
+    Settings offModeReloaded;
+    QVERIFY(!offModeReloaded.isRepeat());
+    QCOMPARE(offModeReloaded.repeatMode(), PlaybackQueue::RepeatMode::Off);
 }
 
 void SettingsTest::windowStateRoundTrip()
