@@ -2,7 +2,7 @@
 
 All notable changes to Shriek are documented in this file.
 
-## [Unreleased]
+## [0.2.0] - 2026-12-29
 
 ### Added
 - **Shortcuts and navigation:** `Space` play/pause (disabled while a button or input widget has focus), `Ctrl+F` to focus and select search, `Ctrl+J` to jump to the playing track (occurrence-aware for duplicates), and keyboard navigation in the sidebar.
