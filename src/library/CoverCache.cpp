@@ -1,11 +1,15 @@
 #include "library/CoverCache.h"
 
+#include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QImage>
 #include <QImageReader>
 #include <QMetaObject>
+#include <QMutex>
+#include <QMutexLocker>
+#include <QSaveFile>
 #include <QStandardPaths>
 #include <QUrl>
 
@@ -21,9 +25,21 @@ namespace {
 bool isImageFile(const QFileInfo &info)
 {
     const QString suffix = info.suffix().toLower();
-    return suffix == QStringLiteral("jpg")
+    if (suffix == QStringLiteral("jpg")
         || suffix == QStringLiteral("jpeg")
-        || suffix == QStringLiteral("png");
+        || suffix == QStringLiteral("png")) {
+        return true;
+    }
+    if (suffix != QStringLiteral("webp"))
+        return false;
+
+    static const bool webpSupported = []() {
+        const QList<QByteArray> formats = QImageReader::supportedImageFormats();
+        return std::any_of(formats.cbegin(), formats.cend(), [](const QByteArray &format) {
+            return format.compare("webp", Qt::CaseInsensitive) == 0;
+        });
+    }();
+    return webpSupported;
 }
 
 QFileInfoList collectImageFiles(const QString &dirPath)
@@ -143,7 +159,7 @@ struct ResolvedCover
 
 template <typename FileCheck>
 ResolvedCover findCoverByPriority(const QString &dirPath,
-                                  const QString &trackPath,
+                                  const QStringList &trackPaths,
                                   FileCheck &&fileOk)
 {
     const QFileInfoList images = collectImageFiles(dirPath);
@@ -157,9 +173,11 @@ ResolvedCover findCoverByPriority(const QString &dirPath,
         }
     }
 
-    const QImage embedded = loadEmbeddedImage(trackPath);
-    if (!embedded.isNull())
-        return {{}, embedded, true};
+    for (const QString &trackPath : trackPaths) {
+        const QImage embedded = loadEmbeddedImage(trackPath);
+        if (!embedded.isNull())
+            return {{}, embedded, true};
+    }
 
     for (const QFileInfo &info : images) {
         if (info.completeBaseName().compare(QStringLiteral("folder"), Qt::CaseInsensitive) == 0) {
@@ -169,8 +187,8 @@ ResolvedCover findCoverByPriority(const QString &dirPath,
         }
     }
 
-    if (!images.isEmpty()) {
-        const QString path = images.first().absoluteFilePath();
+    for (const QFileInfo &info : images) {
+        const QString path = info.absoluteFilePath();
         if (fileOk(path))
             return {path, {}, false};
     }
@@ -178,12 +196,12 @@ ResolvedCover findCoverByPriority(const QString &dirPath,
     return {};
 }
 
-QImage loadCoverImage(const QString &dirPath, const QString &sampleTrackPath)
+QImage loadCoverImage(const QString &dirPath, const QStringList &trackPaths)
 {
     QImage decoded;
     const ResolvedCover found = findCoverByPriority(
         dirPath,
-        sampleTrackPath,
+        trackPaths,
         [&decoded](const QString &path) {
             decoded = loadImageFile(path);
             return !decoded.isNull();
@@ -199,19 +217,23 @@ QString resolveArtUrlInWorker(const QString &dirPath, const QString &trackPath)
 {
     const ResolvedCover found = findCoverByPriority(
         dirPath,
-        trackPath,
+        {trackPath},
         [](const QString &path) { return canReadImageFile(path); });
 
     if (!found.isEmbedded)
         return found.filePath.isEmpty() ? QString() : QUrl::fromLocalFile(found.filePath).toString();
+
+    static QMutex artFileMutex;
+    QMutexLocker locker(&artFileMutex);
 
     const QString cacheDir = QStandardPaths::writableLocation(QStandardPaths::GenericCacheLocation)
         + QStringLiteral("/shriek");
     if (!QDir().mkpath(cacheDir))
         return QString();
 
+    const QByteArray hash = QCryptographicHash::hash(trackPath.toUtf8(), QCryptographicHash::Sha1);
     const QString fileName = QStringLiteral("mpris_cover_%1.png")
-        .arg(static_cast<qulonglong>(qHash(trackPath)), 0, 16);
+        .arg(QString::fromLatin1(hash.toHex()));
     const QString savedPath = cacheDir + QLatin1Char('/') + fileName;
     if (QFileInfo::exists(savedPath))
         return QUrl::fromLocalFile(savedPath).toString();
@@ -221,9 +243,16 @@ QString resolveArtUrlInWorker(const QString &dirPath, const QString &trackPath)
     for (const QString &name : stale)
         cache.remove(name);
 
-    return found.embeddedImage.save(savedPath, "PNG")
-        ? QUrl::fromLocalFile(savedPath).toString()
-        : QString();
+    QSaveFile output(savedPath);
+    if (!output.open(QIODevice::WriteOnly))
+        return QString();
+    if (!found.embeddedImage.save(&output, "PNG")) {
+        output.cancelWriting();
+        return QString();
+    }
+    if (!output.commit())
+        return QString();
+    return QUrl::fromLocalFile(savedPath).toString();
 }
 
 }
@@ -271,7 +300,8 @@ void CoverCache::resolveArtUrlAsync(const QString &dirPath, const QString &track
     });
 }
 
-QPixmap CoverCache::lookupOrRequest(const QString &dirPath, const QString &sampleTrackPath)
+QPixmap CoverCache::lookupOrRequest(const QString &dirPath, const QString &sampleTrackPath,
+                                    const QStringList &fallbackTrackPaths)
 {
     const QString key = makeKey(dirPath, sampleTrackPath);
 
@@ -280,13 +310,20 @@ QPixmap CoverCache::lookupOrRequest(const QString &dirPath, const QString &sampl
     if (m_missing.contains(key) || m_pending.contains(key))
         return QPixmap();
 
+    QStringList trackPaths;
+    trackPaths.append(sampleTrackPath);
+    for (const QString &path : fallbackTrackPaths) {
+        if (!path.isEmpty() && !trackPaths.contains(path))
+            trackPaths.append(path);
+    }
+
     m_pending.insert(key);
     const quint64 jobGen = m_generation.load();
-    m_pool.start([this, key, dirPath, sampleTrackPath, jobGen]() {
+    m_pool.start([this, key, dirPath, trackPaths, jobGen]() {
         if (m_shuttingDown.load() || jobGen != m_generation.load())
             return;
 
-        const QImage image = loadCoverImage(dirPath, sampleTrackPath);
+        const QImage image = loadCoverImage(dirPath, trackPaths);
 
         if (m_shuttingDown.load() || jobGen != m_generation.load())
             return;
@@ -309,7 +346,6 @@ QPixmap CoverCache::lookupOrRequest(const QString &dirPath, const QString &sampl
 void CoverCache::clear()
 {
     m_generation.fetch_add(1);
-    m_pool.clear();
     m_cache.clear();
     m_pending.clear();
     m_missing.clear();

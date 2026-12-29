@@ -114,14 +114,6 @@ int main(int argc, char *argv[])
                              .arg(QStringLiteral(SHRIEK_VERSION), QString::fromLatin1(qVersion()));
 
     MainWindow window;
-    auto raiseWindow = [&window]() {
-        if (window.isMinimized())
-            window.showNormal();
-        else
-            window.show();
-        window.raise();
-        window.activateWindow();
-    };
 
     struct IpcConnectionState {
         QByteArray buffer;
@@ -179,10 +171,10 @@ int main(int argc, char *argv[])
         payloadStream >> paths;
         if (payloadStream.status() == QDataStream::Ok) {
             if (paths.isEmpty()) {
-                raiseWindow();
+                window.raiseToFront();
             } else {
                 window.openExternalFiles(paths);
-                raiseWindow();
+                window.raiseToFront();
             }
         }
 

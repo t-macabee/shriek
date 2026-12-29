@@ -21,8 +21,9 @@ public:
     bool editorEvent(QEvent *event, QAbstractItemModel *model,
                      const QStyleOptionViewItem &option, const QModelIndex &index) override;
 
-    void setPlayingTrackId(qint64 trackId);
+    void setPlayingTrackId(qint64 trackId, int occurrence = 0);
     qint64 playingTrackId() const { return m_playingTrackId; }
+    int playingTrackOccurrence() const { return m_playingOccurrence; }
     void clearHover();
     std::optional<Track> trackAtPoint(const QRect &optionRect,
                                       const QModelIndex &index,
@@ -36,6 +37,7 @@ private:
     TrackListModel *m_model = nullptr;
     CoverCache *m_covers = nullptr;
     qint64 m_playingTrackId = -1;
+    int m_playingOccurrence = 0;
     qint64 m_selectedTrackId = -1;
     qint64 m_hoveredTrackId = -1;
 };

@@ -5,6 +5,7 @@
 #include <QPixmap>
 #include <QSet>
 #include <QString>
+#include <QStringList>
 #include <QThreadPool>
 
 #include <atomic>
@@ -22,7 +23,8 @@ public:
     CoverCache(const CoverCache &) = delete;
     CoverCache &operator=(const CoverCache &) = delete;
 
-    QPixmap lookupOrRequest(const QString &dirPath, const QString &sampleTrackPath);
+    QPixmap lookupOrRequest(const QString &dirPath, const QString &sampleTrackPath,
+                            const QStringList &fallbackTrackPaths = QStringList());
     void resolveArtUrlAsync(const QString &dirPath, const QString &trackPath);
     void clear();
 

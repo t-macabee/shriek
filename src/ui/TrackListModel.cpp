@@ -1,5 +1,7 @@
 #include "ui/TrackListModel.h"
 
+#include <QHash>
+
 TrackListModel::TrackListModel(QObject *parent)
     : QAbstractListModel(parent)
 {
@@ -33,9 +35,9 @@ void TrackListModel::setTracks(const QVector<Track> &tracks)
     beginResetModel();
 
     m_albums.clear();
-    m_albumRowByTrackId.clear();
 
     QHash<QString, int> rowByKey;
+    QVector<QHash<int, int>> yearCounts;
     for (const Track &track : tracks) {
         const QString displayArtist = !track.albumArtist.isEmpty() ? track.albumArtist : track.artist;
         const QString albumName = track.album;
@@ -54,12 +56,16 @@ void TrackListModel::setTracks(const QVector<Track> &tracks)
             album.dirPath = track.dirPath;
             album.sampleTrackPath = track.path;
             m_albums.append(album);
+            yearCounts.append(QHash<int, int>());
         }
         AlbumGroup &album = m_albums[row];
-        if (!album.year && track.year)
-            album.year = track.year;
+        if (track.year && *track.year > 0) {
+            const int count = ++yearCounts[row][*track.year];
+            if (!album.year || count > yearCounts[row].value(*album.year, 0))
+                album.year = track.year;
+        }
+        album.trackPaths.append(track.path);
         album.tracks.append(track);
-        m_albumRowByTrackId.insert(track.id, row);
     }
 
     endResetModel();
@@ -72,28 +78,20 @@ const AlbumGroup *TrackListModel::albumAt(int row) const
     return &m_albums.at(row);
 }
 
-int TrackListModel::albumRowForTrackId(qint64 trackId) const
-{
-    return m_albumRowByTrackId.value(trackId, -1);
-}
-
 void TrackListModel::updateTrackRating(qint64 trackId, int rating)
 {
-    const int row = albumRowForTrackId(trackId);
-    if (row < 0)
-        return;
-    AlbumGroup &album = m_albums[row];
-    bool changed = false;
-    for (Track &track : album.tracks) {
-        if (track.id == trackId) {
-            track.rating = rating;
-            changed = true;
-            break;
+    for (int row = 0; row < m_albums.size(); ++row) {
+        bool changed = false;
+        for (Track &track : m_albums[row].tracks) {
+            if (track.id == trackId && track.rating != rating) {
+                track.rating = rating;
+                changed = true;
+            }
         }
-    }
-    if (changed) {
-        const QModelIndex modelIndex = index(row);
-        emit dataChanged(modelIndex, modelIndex);
+        if (changed) {
+            const QModelIndex modelIndex = index(row);
+            emit dataChanged(modelIndex, modelIndex);
+        }
     }
 }
 

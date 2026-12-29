@@ -2,6 +2,7 @@
 
 #include <QMetaType>
 #include <QString>
+#include <QStringList>
 #include <QVector>
 #include <QtGlobal>
 
@@ -53,6 +54,7 @@ struct AlbumGroup
     std::optional<int> year;
     QString dirPath;
     QString sampleTrackPath;
+    QStringList trackPaths;
     QVector<Track> tracks;
 };
 

@@ -3,6 +3,7 @@
 #include <QAction>
 #include <QActionGroup>
 #include <QCloseEvent>
+#include <QDataStream>
 #include <QDir>
 #include <QDragEnterEvent>
 #include <QDropEvent>
@@ -14,6 +15,7 @@
 #include <QHBoxLayout>
 #include <QIcon>
 #include <QInputDialog>
+#include <QItemSelectionModel>
 #include <QKeySequence>
 #include <QLabel>
 #include <QLineEdit>
@@ -27,6 +29,7 @@
 #include <QProgressBar>
 #include <QSet>
 #include <QShortcut>
+#include <QSignalBlocker>
 #include <QSplitter>
 #include <QStackedWidget>
 #include <QStatusBar>
@@ -123,12 +126,60 @@ bool trackMatchesSearch(const Track &track, const QString &scope, const QString 
         || matches(track.album) || matches(track.genre) || matches(track.fileName);
 }
 
+QByteArray encodeSidebarSelection(const LibraryTreeModel::FilterSelection &selection)
+{
+    QByteArray data;
+    QDataStream stream(&data, QIODevice::WriteOnly);
+    stream.setVersion(QDataStream::Qt_6_0);
+    stream << static_cast<qint32>(selection.kind)
+           << selection.artist
+           << selection.album
+           << selection.genre
+           << selection.folderPath
+           << selection.playlistId;
+    return data;
+}
+
+std::optional<LibraryTreeModel::FilterSelection> decodeSidebarSelection(const QByteArray &data)
+{
+    if (data.isEmpty())
+        return std::nullopt;
+
+    QDataStream stream(data);
+    stream.setVersion(QDataStream::Qt_6_0);
+    qint32 kindValue = 0;
+    LibraryTreeModel::FilterSelection selection;
+    stream >> kindValue
+           >> selection.artist
+           >> selection.album
+           >> selection.genre
+           >> selection.folderPath
+           >> selection.playlistId;
+    if (stream.status() != QDataStream::Ok)
+        return std::nullopt;
+    if (kindValue < static_cast<qint32>(LibraryTreeModel::NodeKind::NowPlaying)
+        || kindValue > static_cast<qint32>(LibraryTreeModel::NodeKind::Playlist)) {
+        return std::nullopt;
+    }
+    selection.kind = static_cast<LibraryTreeModel::NodeKind>(kindValue);
+    return selection;
+}
+
 }
 
 MainWindow::MainWindow(QWidget *parent)
     : QMainWindow(parent)
 {
     Theme::apply(this);
+
+    const QStringList searchScopes = {
+        QStringLiteral("All"),
+        QStringLiteral("Artist"),
+        QStringLiteral("Album"),
+        QStringLiteral("Track")
+    };
+    const QString savedSearchScope = m_settings.searchScope();
+    m_searchScope = searchScopes.contains(savedSearchScope) ? savedSearchScope : QStringLiteral("All");
 
     setWindowTitle(QStringLiteral("Shriek"));
     resize(980, 620);
@@ -220,19 +271,14 @@ MainWindow::MainWindow(QWidget *parent)
     m_searchScopeButton->setMenu(scopeMenu);
     auto *scopeGroup = new QActionGroup(this);
     scopeGroup->setExclusive(true);
-    const QStringList scopes = {
-        QStringLiteral("All"),
-        QStringLiteral("Artist"),
-        QStringLiteral("Album"),
-        QStringLiteral("Track")
-    };
-    for (const QString &scope : scopes) {
+    for (const QString &scope : searchScopes) {
         QAction *action = scopeMenu->addAction(scope);
         action->setCheckable(true);
         action->setChecked(scope == m_searchScope);
         scopeGroup->addAction(action);
         connect(action, &QAction::triggered, this, [this, scope]() {
             m_searchScope = scope;
+            m_settings.setSearchScope(scope);
             m_searchScopeButton->setText(QStringLiteral("%1 \u25BE").arg(scope));
             m_searchTimer->stop();
             applyCurrentView();
@@ -329,7 +375,7 @@ MainWindow::MainWindow(QWidget *parent)
 
     m_splitter->addWidget(m_sidebarView);
     m_splitter->addWidget(m_viewStack);
-    m_splitter->setSizes({230, 750});
+    m_splitter->setSizes({m_settings.sidebarWidth(), 750});
     m_splitter->setStretchFactor(0, 0);
     m_splitter->setStretchFactor(1, 1);
     layout->addWidget(m_splitter, 1);
@@ -339,11 +385,7 @@ MainWindow::MainWindow(QWidget *parent)
     layout->addWidget(m_transportBar);
 
     m_mpris = new MprisService(this);
-    connect(m_mpris, &MprisService::raiseRequested, this, [this]() {
-        showNormal();
-        raise();
-        activateWindow();
-    });
+    connect(m_mpris, &MprisService::raiseRequested, this, &MainWindow::raiseToFront);
     connect(m_mpris, &MprisService::quitRequested, this, &QWidget::close);
     connect(m_mpris, &MprisService::playRequested, m_player, &AudioPlayer::play);
     connect(m_mpris, &MprisService::pauseRequested, m_player, &AudioPlayer::pause);
@@ -374,13 +416,26 @@ MainWindow::MainWindow(QWidget *parent)
         m_settings.setShuffle(enabled);
         syncNextQueuedFile();
         m_mpris->setShuffle(enabled);
+        updateMprisCapabilities();
     });
-    connect(m_mpris, &MprisService::repeatRequested, this, [this](bool enabled) {
+    connect(m_mpris, &MprisService::loopStatusRequested, this, [this](const QString &status) {
+        const bool enabled = status != QStringLiteral("None");
         m_transportBar->setRepeatChecked(enabled);
-        m_queue.setRepeat(enabled);
+        if (status == QStringLiteral("Track"))
+            m_queue.setRepeatMode(PlaybackQueue::RepeatMode::One);
+        else if (status == QStringLiteral("Playlist"))
+            m_queue.setRepeatMode(PlaybackQueue::RepeatMode::All);
+        else
+            m_queue.setRepeatMode(PlaybackQueue::RepeatMode::Off);
         m_settings.setRepeat(enabled);
         syncNextQueuedFile();
-        m_mpris->setRepeat(enabled);
+        m_mpris->setLoopStatus(status);
+        updateMprisCapabilities();
+    });
+    connect(m_mpris, &MprisService::openUriRequested, this, [this](const QString &uri) {
+        const QUrl url(uri);
+        if (url.isLocalFile())
+            openExternalFiles({url.toLocalFile()});
     });
 
     setCentralWidget(central);
@@ -403,9 +458,15 @@ MainWindow::MainWindow(QWidget *parent)
                 if (trackPath == m_player->currentFile())
                     m_mpris->setArtUrl(artUrl);
             });
+    connect(m_sidebarView->selectionModel(), &QItemSelectionModel::currentChanged, this,
+            [this](const QModelIndex &current, const QModelIndex &) {
+                if (!current.isValid())
+                    return;
+                m_currentSelection = m_treeModel->selectionForIndex(current);
+                applyCurrentView();
+            });
     connect(m_sidebarView, &QTreeView::clicked, this, [this](const QModelIndex &index) {
         const LibraryTreeModel::FilterSelection selection = m_treeModel->selectionForIndex(index);
-        m_currentSelection = selection;
         if (selection.kind == LibraryTreeModel::NodeKind::ArtistsRoot
             || selection.kind == LibraryTreeModel::NodeKind::GenresRoot
             || selection.kind == LibraryTreeModel::NodeKind::FoldersRoot
@@ -415,7 +476,6 @@ MainWindow::MainWindow(QWidget *parent)
             else
                 m_sidebarView->expand(index);
         }
-        applyCurrentView();
     });
     connect(m_sidebarView, &QWidget::customContextMenuRequested, this, [this](const QPoint &pos) {
         const QModelIndex index = m_sidebarView->indexAt(pos);
@@ -557,8 +617,17 @@ MainWindow::MainWindow(QWidget *parent)
                     m_queue.clear();
                     m_player->setNextFile(QString());
                     refreshNowPlayingIfActive();
+                    Track externalTrack;
+                    const QFileInfo fileInfo(filePath);
+                    externalTrack.id = trackId;
+                    externalTrack.path = filePath;
+                    externalTrack.dirPath = fileInfo.absolutePath();
+                    externalTrack.fileName = fileInfo.fileName();
+                    LibraryScanner::readTrackTags(filePath, externalTrack);
                     loadFile(filePath, trackId);
-                    m_mpris->setTrack(nullptr, formatTrackLabel(filePath), QString());
+                    m_mpris->setTrack(&externalTrack, formatTrackLabel(filePath), QString());
+                    m_coverCache->resolveArtUrlAsync(externalTrack.dirPath, filePath);
+                    updateMprisCapabilities();
                 }
             });
     connect(m_trackDelegate, &AlbumTrackDelegate::ratingChanged, this,
@@ -586,15 +655,17 @@ MainWindow::MainWindow(QWidget *parent)
             [this](AudioPlayer::PlaybackState state) {
                 m_mpris->setPlaybackState(state);
                 if (state == AudioPlayer::PlaybackState::Stopped) {
-                    m_trackDelegate->setPlayingTrackId(-1);
-                    m_playlistModel->setPlayingTrackId(-1);
-                    if (m_tracksView)
-                        m_tracksView->viewport()->update();
+                    applyPlayingTrackId(-1);
+                    setWindowTitle(QStringLiteral("Shriek"));
                     m_mpris->setTrack(nullptr, QString(), QString());
                 }
+                updateMprisCapabilities();
             });
     connect(m_player, &AudioPlayer::positionChanged, this, [this](double seconds) {
         m_mpris->setPositionSeconds(seconds);
+    });
+    connect(m_player, &AudioPlayer::durationChanged, this, [this](double) {
+        updateMprisCapabilities();
     });
     connect(m_player, &AudioPlayer::errorOccurred, this, [this](const QString &message) {
         statusBar()->showMessage(message);
@@ -604,6 +675,7 @@ MainWindow::MainWindow(QWidget *parent)
                 if (auto next = m_queue.advanceNext()) {
                     updateActiveTrackUi(*next);
                     syncNextQueuedFile();
+                    updateMprisCapabilities();
                 }
             });
     connect(m_player, &AudioPlayer::trackReplayed, this,
@@ -612,23 +684,24 @@ MainWindow::MainWindow(QWidget *parent)
                 if (current && current->path == filePath) {
                     updateActiveTrackUi(*current);
                     syncNextQueuedFile();
+                    updateMprisCapabilities();
                 } else {
                     const QString label = formatTrackLabel(filePath);
                     setWindowTitle(label + QStringLiteral(" \u2014 Shriek"));
                     statusBar()->clearMessage();
-                    m_mpris->setTrack(nullptr, label, QString());
+                    m_mpris->setTrack(nullptr, label, QString(), filePath,
+                                      static_cast<int>(m_player->durationSeconds()));
+                    m_coverCache->resolveArtUrlAsync(QFileInfo(filePath).absolutePath(), filePath);
+                    updateMprisCapabilities();
                 }
             });
     connect(m_player, &AudioPlayer::trackEnded, this, [this]() {
         if (auto next = m_queue.advanceNext()) {
             playTrack(*next);
         } else {
-            if (m_trackDelegate)
-                m_trackDelegate->setPlayingTrackId(-1);
-            if (m_playlistModel)
-                m_playlistModel->setPlayingTrackId(-1);
-            if (m_tracksView)
-                m_tracksView->viewport()->update();
+            applyPlayingTrackId(-1);
+            setWindowTitle(QStringLiteral("Shriek"));
+            updateMprisCapabilities();
         }
     });
 
@@ -648,12 +721,14 @@ MainWindow::MainWindow(QWidget *parent)
         m_settings.setShuffle(enabled);
         syncNextQueuedFile();
         m_mpris->setShuffle(enabled);
+        updateMprisCapabilities();
     });
     connect(m_transportBar, &TransportBar::repeatToggled, this, [this](bool enabled) {
         m_queue.setRepeat(enabled);
         m_settings.setRepeat(enabled);
         syncNextQueuedFile();
-        m_mpris->setRepeat(enabled);
+        m_mpris->setLoopStatus(enabled ? QStringLiteral("Playlist") : QStringLiteral("None"));
+        updateMprisCapabilities();
     });
     connect(m_transportBar, &TransportBar::equalizerClicked, this, [this]() {
         EqualizerDialog dialog(m_settings.isEqualizerEnabled(),
@@ -730,8 +805,9 @@ MainWindow::MainWindow(QWidget *parent)
     });
     m_mpris->setVolume(savedVolume);
     m_mpris->setShuffle(m_settings.isShuffle());
-    m_mpris->setRepeat(m_settings.isRepeat());
+    m_mpris->setLoopStatus(m_settings.isRepeat() ? QStringLiteral("Playlist") : QStringLiteral("None"));
     m_mpris->setPlaybackState(AudioPlayer::PlaybackState::Stopped);
+    updateMprisCapabilities();
     m_mpris->registerOnSessionBus();
     connect(m_player, &AudioPlayer::mutedChanged, this, [this](bool muted) {
         m_settings.setMuted(muted);
@@ -740,6 +816,8 @@ MainWindow::MainWindow(QWidget *parent)
     if (!m_db.open(LibraryDb::defaultDatabasePath())) {
         statusBar()->showMessage(m_db.lastError());
     } else {
+        if (const auto savedSelection = decodeSidebarSelection(m_settings.sidebarSelectionState()))
+            m_currentSelection = *savedSelection;
         reloadLibraryView();
     }
     updateLibraryActions();
@@ -748,9 +826,24 @@ MainWindow::MainWindow(QWidget *parent)
 void MainWindow::closeEvent(QCloseEvent *event)
 {
     m_settings.setWindowGeometry(saveGeometry());
+    if (m_splitter)
+        m_settings.setSidebarWidth(m_splitter->sizes().value(0, 230));
+    m_settings.setSearchScope(m_searchScope);
+    if (m_currentSelection)
+        m_settings.setSidebarSelectionState(encodeSidebarSelection(*m_currentSelection));
     if (m_scanner)
         m_scanner->cancelAndWait();
     QMainWindow::closeEvent(event);
+}
+
+void MainWindow::raiseToFront()
+{
+    if (isMinimized())
+        showNormal();
+    else
+        show();
+    raise();
+    activateWindow();
 }
 
 void MainWindow::dragEnterEvent(QDragEnterEvent *event)
@@ -828,12 +921,58 @@ void MainWindow::updateLibraryActions(bool forceIdle)
     m_rescanAction->setEnabled(canRescan);
 }
 
+QVector<LibraryTreeModel::FilterSelection> MainWindow::expandedSidebarSelections() const
+{
+    QVector<LibraryTreeModel::FilterSelection> expanded;
+    const auto collect = [this, &expanded](auto &&self, const QModelIndex &parent) -> void {
+        const int rows = m_treeModel->rowCount(parent);
+        for (int i = 0; i < rows; ++i) {
+            const QModelIndex index = m_treeModel->index(i, 0, parent);
+            if (m_sidebarView->isExpanded(index)) {
+                expanded.append(m_treeModel->selectionForIndex(index));
+                self(self, index);
+            }
+        }
+    };
+    collect(collect, QModelIndex());
+    return expanded;
+}
+
+void MainWindow::restoreSidebarExpansion(
+    const QVector<LibraryTreeModel::FilterSelection> &selections)
+{
+    for (const LibraryTreeModel::FilterSelection &selection : selections) {
+        const QModelIndex index = m_treeModel->findIndex(selection);
+        if (index.isValid())
+            m_sidebarView->expand(index);
+    }
+}
+
+void MainWindow::selectSidebarIndex(const QModelIndex &index)
+{
+    if (!index.isValid())
+        return;
+    QModelIndex parent = index.parent();
+    while (parent.isValid()) {
+        m_sidebarView->expand(parent);
+        parent = parent.parent();
+    }
+    const QSignalBlocker blocker(m_sidebarView->selectionModel());
+    m_sidebarView->setCurrentIndex(index);
+}
+
 void MainWindow::reloadLibraryView()
 {
     m_allTracks = m_db.fetchAllTracks();
     m_playlists = m_db.fetchPlaylists();
     const std::optional<Track> previousCurrentTrack = m_queue.currentTrack();
-    m_treeModel->populate(m_allTracks, m_settings.libraryFolders(), m_playlists);
+    const QVector<LibraryTreeModel::FilterSelection> expandedSelections =
+        expandedSidebarSelections();
+    {
+        const QSignalBlocker blocker(m_sidebarView->selectionModel());
+        m_treeModel->populate(m_allTracks, m_settings.libraryFolders(), m_playlists);
+    }
+    restoreSidebarExpansion(expandedSelections);
 
     QSet<qint64> validIds;
     validIds.reserve(m_allTracks.size());
@@ -843,15 +982,12 @@ void MainWindow::reloadLibraryView()
         const bool lostActiveTrack = previousCurrentTrack && !m_queue.currentTrack();
         if (lostActiveTrack) {
             m_player->stop();
-            if (m_trackDelegate)
-                m_trackDelegate->setPlayingTrackId(-1);
-            if (m_playlistModel)
-                m_playlistModel->setPlayingTrackId(-1);
-            if (m_tracksView)
-                m_tracksView->viewport()->update();
+            applyPlayingTrackId(-1);
+            setWindowTitle(QStringLiteral("Shriek"));
             m_mpris->setTrack(nullptr, QString(), QString());
         }
         syncNextQueuedFile();
+        updateMprisCapabilities();
     }
 
     bool playlistMissing = false;
@@ -865,19 +1001,24 @@ void MainWindow::reloadLibraryView()
         }
     }
 
-    const QModelIndex artistsIndex = m_treeModel->artistsRootIndex();
+    QModelIndex targetIndex;
+    bool fallbackToArtists = false;
     if (!m_currentSelection || playlistMissing) {
-        m_currentSelection = m_treeModel->selectionForIndex(artistsIndex);
-        m_sidebarView->expand(artistsIndex);
-        m_sidebarView->setCurrentIndex(artistsIndex);
-    } else if (m_currentSelection->kind == LibraryTreeModel::NodeKind::Playlist) {
-        const QModelIndex playlistIndex = m_treeModel->playlistIndex(m_currentSelection->playlistId);
-        if (playlistIndex.isValid()) {
-            const QModelIndex playlistsRoot = m_treeModel->playlistsRootIndex();
-            if (playlistsRoot.isValid())
-                m_sidebarView->expand(playlistsRoot);
-            m_sidebarView->setCurrentIndex(playlistIndex);
+        targetIndex = m_treeModel->artistsRootIndex();
+        fallbackToArtists = true;
+    } else {
+        targetIndex = m_treeModel->findIndex(*m_currentSelection);
+        if (!targetIndex.isValid()) {
+            targetIndex = m_treeModel->artistsRootIndex();
+            fallbackToArtists = true;
         }
+    }
+
+    if (targetIndex.isValid()) {
+        m_currentSelection = m_treeModel->selectionForIndex(targetIndex);
+        if (fallbackToArtists)
+            m_sidebarView->expand(targetIndex);
+        selectSidebarIndex(targetIndex);
     }
     applyCurrentView();
 }
@@ -901,7 +1042,8 @@ void MainWindow::applyCurrentView()
     if (selection.kind == LibraryTreeModel::NodeKind::Playlist) {
         const QVector<Track> items = m_db.fetchPlaylistTracks(selection.playlistId);
         m_playlistModel->setTracks(items);
-        m_playlistModel->setPlayingTrackId(m_trackDelegate->playingTrackId());
+        m_playlistModel->setPlayingTrackId(m_trackDelegate->playingTrackId(),
+                                           m_trackDelegate->playingTrackOccurrence());
         m_viewStack->setCurrentWidget(m_playlistView);
         m_statsLabel->setText(formatStats(m_playlistModel->stats()));
         return;
@@ -960,46 +1102,26 @@ void MainWindow::applyCurrentView()
 
 void MainWindow::reloadPlaylists(std::optional<qint64> selectPlaylistId)
 {
-    QVector<LibraryTreeModel::FilterSelection> expandedSelections;
-    const auto collectExpanded = [this, &expandedSelections](auto &&self, const QModelIndex &parent) -> void {
-        const int rows = m_treeModel->rowCount(parent);
-        for (int i = 0; i < rows; ++i) {
-            const QModelIndex index = m_treeModel->index(i, 0, parent);
-            if (m_sidebarView->isExpanded(index)) {
-                expandedSelections.append(m_treeModel->selectionForIndex(index));
-                self(self, index);
-            }
-        }
-    };
-    collectExpanded(collectExpanded, QModelIndex());
+    const QVector<LibraryTreeModel::FilterSelection> expandedSelections =
+        expandedSidebarSelections();
 
     m_playlists = m_db.fetchPlaylists();
-    m_treeModel->populate(m_allTracks, m_settings.libraryFolders(), m_playlists);
-
-    for (const LibraryTreeModel::FilterSelection &selection : expandedSelections) {
-        const QModelIndex index = m_treeModel->findIndex(selection);
-        if (index.isValid())
-            m_sidebarView->expand(index);
+    {
+        const QSignalBlocker blocker(m_sidebarView->selectionModel());
+        m_treeModel->populate(m_allTracks, m_settings.libraryFolders(), m_playlists);
     }
+    restoreSidebarExpansion(expandedSelections);
 
     const QModelIndex playlistsRoot = m_treeModel->playlistsRootIndex();
     if (playlistsRoot.isValid())
         m_sidebarView->expand(playlistsRoot);
-
-    const auto expandAncestors = [this](const QModelIndex &index) {
-        QModelIndex parent = index.parent();
-        while (parent.isValid()) {
-            m_sidebarView->expand(parent);
-            parent = parent.parent();
-        }
-    };
 
     bool selected = false;
     if (selectPlaylistId) {
         const QModelIndex index = m_treeModel->playlistIndex(*selectPlaylistId);
         if (index.isValid()) {
             m_currentSelection = m_treeModel->selectionForIndex(index);
-            m_sidebarView->setCurrentIndex(index);
+            selectSidebarIndex(index);
             selected = true;
         }
     }
@@ -1007,14 +1129,14 @@ void MainWindow::reloadPlaylists(std::optional<qint64> selectPlaylistId)
     if (!selected && m_currentSelection) {
         const QModelIndex index = m_treeModel->findIndex(*m_currentSelection);
         if (index.isValid()) {
-            expandAncestors(index);
-            m_sidebarView->setCurrentIndex(index);
+            selectSidebarIndex(index);
             selected = true;
         } else if (m_currentSelection->kind == LibraryTreeModel::NodeKind::Playlist) {
             const QModelIndex artistsIndex = m_treeModel->artistsRootIndex();
             m_currentSelection = m_treeModel->selectionForIndex(artistsIndex);
-            m_sidebarView->expand(artistsIndex);
-            m_sidebarView->setCurrentIndex(artistsIndex);
+            if (artistsIndex.isValid())
+                m_sidebarView->expand(artistsIndex);
+            selectSidebarIndex(artistsIndex);
         }
     }
 
@@ -1250,15 +1372,15 @@ void MainWindow::updateStatusBarVisibility(bool hasMessage)
 void MainWindow::openExternalFiles(const QStringList &paths)
 {
     QStringList audioFiles;
-    bool handledDirectory = false;
+    QStringList directories;
     for (const QString &rawPath : paths) {
         if (rawPath.isEmpty())
             continue;
         const QString normalized = QDir::cleanPath(QFileInfo(rawPath).absoluteFilePath());
         const QFileInfo info(normalized);
         if (info.isDir()) {
-            handledDirectory = true;
-            addLibraryFolderPath(normalized, true);
+            if (!directories.contains(normalized))
+                directories.append(normalized);
             continue;
         }
         if (info.isFile() && AudioFileFilter::isSupportedAudioFile(normalized))
@@ -1266,10 +1388,12 @@ void MainWindow::openExternalFiles(const QStringList &paths)
     }
 
     if (audioFiles.isEmpty()) {
-        if (!paths.isEmpty() && !handledDirectory) {
+        if (directories.isEmpty() && !paths.isEmpty()) {
             statusBar()->showMessage(tr("No supported audio files to open"));
             updateStatusBarVisibility(true);
         }
+        for (const QString &directory : directories)
+            addLibraryFolderPath(directory, true);
         return;
     }
 
@@ -1294,6 +1418,7 @@ void MainWindow::openExternalFiles(const QStringList &paths)
             track.fileName = info.fileName();
             track.fileSize = info.size();
             track.mtimeSec = info.lastModified().toSecsSinceEpoch();
+            LibraryScanner::readTrackTags(filePath, track);
         }
         tracks.append(track);
     }
@@ -1303,6 +1428,9 @@ void MainWindow::openExternalFiles(const QStringList &paths)
     m_queue.setQueue(tracks, 0);
     refreshNowPlayingIfActive();
     playTrack(tracks.first());
+
+    for (const QString &directory : directories)
+        addLibraryFolderPath(directory, true);
 }
 
 void MainWindow::showAbout()
@@ -1338,11 +1466,44 @@ void MainWindow::openFileDialog()
     if (filePath.isEmpty())
         return;
 
-    m_queue.clear();
-    m_player->setNextFile(QString());
-    refreshNowPlayingIfActive();
-    loadFile(filePath, -1);
-    m_mpris->setTrack(nullptr, formatTrackLabel(filePath), QString());
+    openExternalFiles({filePath});
+}
+
+void MainWindow::applyPlayingTrackId(qint64 trackId)
+{
+    int occurrence = 0;
+    if (trackId != -1) {
+        const QVector<Track> &queued = m_queue.tracks();
+        const int currentIndex = m_queue.currentIndex();
+        if (currentIndex >= 0 && currentIndex < queued.size()) {
+            for (int i = 0; i < currentIndex; ++i) {
+                if (queued.at(i).id == trackId)
+                    ++occurrence;
+            }
+        }
+    }
+
+    if (m_trackDelegate)
+        m_trackDelegate->setPlayingTrackId(trackId, occurrence);
+    if (m_playlistModel)
+        m_playlistModel->setPlayingTrackId(trackId, occurrence);
+    if (m_tracksView)
+        m_tracksView->viewport()->update();
+}
+
+void MainWindow::updateMprisCapabilities()
+{
+    if (!m_mpris || !m_player)
+        return;
+
+    const bool hasFile = !m_player->currentFile().isEmpty();
+    const std::optional<Track> current = m_queue.currentTrack();
+    const bool hasDuration = m_player->durationSeconds() > 0.0
+        || (current && current->durationSec > 0);
+    const bool canGoNext = m_queue.peekNext().has_value();
+    const bool canGoPrevious = m_queue.currentIndex() > 0
+        || (m_queue.isRepeat() && !m_queue.tracks().isEmpty());
+    m_mpris->setCapabilities(canGoNext, canGoPrevious, hasFile, hasFile, hasFile && hasDuration);
 }
 
 void MainWindow::loadFile(const QString &filePath, qint64 trackId)
@@ -1350,24 +1511,19 @@ void MainWindow::loadFile(const QString &filePath, qint64 trackId)
     const QString label = formatTrackLabel(filePath);
     setWindowTitle(label + QStringLiteral(" \u2014 Shriek"));
     statusBar()->clearMessage();
-    if (m_trackDelegate)
-        m_trackDelegate->setPlayingTrackId(trackId);
-    if (m_playlistModel)
-        m_playlistModel->setPlayingTrackId(trackId);
-    if (m_tracksView)
-        m_tracksView->viewport()->update();
+    applyPlayingTrackId(trackId);
     m_player->loadFile(filePath);
+    updateMprisCapabilities();
 }
 
 void MainWindow::playTrack(const Track &track)
 {
     loadFile(track.path, track.id);
-    if (track.id > 0)
-        m_mpris->setTrack(&track, formatTrackLabel(track.path), QString());
-    else
-        m_mpris->setTrack(nullptr, formatTrackLabel(track.path), QString());
+    const QString label = formatTrackLabel(track.path);
+    m_mpris->setTrack(&track, label, QString());
     m_coverCache->resolveArtUrlAsync(track.dirPath, track.path);
     syncNextQueuedFile();
+    updateMprisCapabilities();
 }
 
 void MainWindow::updateActiveTrackUi(const Track &track)
@@ -1375,15 +1531,8 @@ void MainWindow::updateActiveTrackUi(const Track &track)
     const QString label = formatTrackLabel(track.path);
     setWindowTitle(label + QStringLiteral(" \u2014 Shriek"));
     statusBar()->clearMessage();
-    if (m_trackDelegate)
-        m_trackDelegate->setPlayingTrackId(track.id);
-    if (m_playlistModel)
-        m_playlistModel->setPlayingTrackId(track.id);
-    if (m_tracksView)
-        m_tracksView->viewport()->update();
-    if (track.id > 0)
-        m_mpris->setTrack(&track, label, QString());
-    else
-        m_mpris->setTrack(nullptr, label, QString());
+    applyPlayingTrackId(track.id);
+    m_mpris->setTrack(&track, label, QString());
     m_coverCache->resolveArtUrlAsync(track.dirPath, track.path);
+    updateMprisCapabilities();
 }

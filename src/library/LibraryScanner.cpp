@@ -2,7 +2,7 @@
 
 #include <QDateTime>
 #include <QDir>
-#include <QDirIterator>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
 #include <QMetaObject>
@@ -32,7 +32,9 @@ std::optional<int> parseLeadingInt(const TagLib::String &value)
     return number;
 }
 
-bool readTags(const QString &path, Track &track)
+}
+
+bool LibraryScanner::readTrackTags(const QString &path, Track &track)
 {
     TagLib::FileRef ref(QFile::encodeName(path).constData(), true, TagLib::AudioProperties::Fast);
     const bool readable = !ref.isNull();
@@ -81,8 +83,6 @@ bool readTags(const QString &path, Track &track)
     }
 
     return readable;
-}
-
 }
 
 LibraryScanner::LibraryScanner(QObject *parent)
@@ -150,51 +150,62 @@ void LibraryScanner::runScan(const QString &dbPath, const QStringList &folders)
     QStringList accessibleRoots;
     QSet<QString> seenSet;
     QStringList discoveredPaths;
+    QSet<QString> visitedDirectories;
 
     for (const QString &rawRoot : folders) {
         const QString root = QDir::cleanPath(rawRoot);
-        if (!QFileInfo(root).isDir()) {
+        const QFileInfo rootInfo(root);
+        if (!rootInfo.isDir())
             continue;
-        }
 
         QString prefix = root;
         if (!prefix.endsWith(QLatin1Char('/')))
             prefix += QLatin1Char('/');
         accessibleRoots.append(prefix);
 
-        QDirIterator it(
-            root,
-            QDir::Files | QDir::Readable | QDir::NoDotAndDotDot | QDir::NoSymLinks,
-            QDirIterator::Subdirectories);
-        while (it.hasNext()) {
-            const QString filePath = it.next();
+        const QString rootCanonical = rootInfo.canonicalFilePath();
+        if (!rootCanonical.isEmpty())
+            visitedDirectories.insert(rootCanonical);
 
-            if (m_cancel.load()) {
-                ScanSummary summary;
-                summary.canceled = true;
-                postFinished(summary);
-                return;
-            }
-
-            const QString relPath = QDir(root).relativeFilePath(filePath);
-            bool hidden = false;
-            const QStringList segments = relPath.split(QLatin1Char('/'));
-            for (const QString &segment : segments) {
-                if (segment.startsWith(QLatin1Char('.'))) {
-                    hidden = true;
-                    break;
+        QStringList pendingDirectories;
+        pendingDirectories.append(root);
+        while (!pendingDirectories.isEmpty()) {
+            const QDir dir(pendingDirectories.takeLast());
+            const QFileInfoList entries = dir.entryInfoList(
+                QDir::AllEntries | QDir::NoDotAndDotDot,
+                QDir::Name | QDir::IgnoreCase | QDir::DirsFirst);
+            for (const QFileInfo &entry : entries) {
+                if (m_cancel.load()) {
+                    ScanSummary summary;
+                    summary.canceled = true;
+                    postFinished(summary);
+                    return;
                 }
-            }
-            if (hidden)
-                continue;
 
-            if (!AudioFileFilter::isSupportedAudioFile(filePath))
-                continue;
+                if (entry.fileName().startsWith(QLatin1Char('.')))
+                    continue;
 
-            const QString cleaned = QDir::cleanPath(filePath);
-            if (!seenSet.contains(cleaned)) {
-                seenSet.insert(cleaned);
-                discoveredPaths.append(cleaned);
+                if (entry.isDir()) {
+                    const QString canonical = entry.canonicalFilePath();
+                    if (canonical.isEmpty() || visitedDirectories.contains(canonical))
+                        continue;
+                    visitedDirectories.insert(canonical);
+                    pendingDirectories.append(entry.absoluteFilePath());
+                    continue;
+                }
+
+                if (!entry.isFile() || !entry.isReadable())
+                    continue;
+
+                const QString filePath = entry.absoluteFilePath();
+                if (!AudioFileFilter::isSupportedAudioFile(filePath))
+                    continue;
+
+                const QString cleaned = QDir::cleanPath(filePath);
+                if (!seenSet.contains(cleaned)) {
+                    seenSet.insert(cleaned);
+                    discoveredPaths.append(cleaned);
+                }
             }
         }
     }
@@ -216,6 +227,14 @@ void LibraryScanner::runScan(const QString &dbPath, const QStringList &folders)
     ScanSummary summary;
     const qint64 nowSec = QDateTime::currentSecsSinceEpoch();
     const int total = discoveredPaths.size();
+    QElapsedTimer progressTimer;
+    progressTimer.start();
+    const auto maybePostProgress = [&](int done, int totalCount, const QString &name) {
+        if (done >= totalCount || progressTimer.elapsed() >= 100) {
+            postProgress(done, totalCount, name);
+            progressTimer.restart();
+        }
+    };
 
     for (int i = 0; i < total; ++i) {
         if (m_cancel.load()) {
@@ -228,7 +247,7 @@ void LibraryScanner::runScan(const QString &dbPath, const QStringList &folders)
         const QString &path = discoveredPaths.at(i);
         const QFileInfo info(path);
         if (!info.exists()) {
-            ++summary.errors;
+            maybePostProgress(i + 1, total, info.fileName());
             continue;
         }
 
@@ -241,8 +260,7 @@ void LibraryScanner::runScan(const QString &dbPath, const QStringList &folders)
             const auto &prev = existing[path];
             if (prev.fileSize == fileSize && prev.mtimeSec == mtimeSec) {
                 ++summary.unchanged;
-                if (i % 25 == 0 || i + 1 == total)
-                    postProgress(i + 1, total, info.fileName());
+                maybePostProgress(i + 1, total, info.fileName());
                 continue;
             }
         }
@@ -255,10 +273,9 @@ void LibraryScanner::runScan(const QString &dbPath, const QStringList &folders)
         track.mtimeSec = mtimeSec;
         track.addedAt = nowSec;
 
-        if (!readTags(path, track)) {
+        if (!readTrackTags(path, track)) {
             ++summary.errors;
-            if (i % 25 == 0 || i + 1 == total)
-                postProgress(i + 1, total, info.fileName());
+            maybePostProgress(i + 1, total, info.fileName());
             continue;
         }
 
@@ -273,8 +290,7 @@ void LibraryScanner::runScan(const QString &dbPath, const QStringList &folders)
         else
             ++summary.added;
 
-        if (i % 25 == 0 || i + 1 == total)
-            postProgress(i + 1, total, info.fileName());
+        maybePostProgress(i + 1, total, info.fileName());
     }
 
     QVector<qint64> toDelete;

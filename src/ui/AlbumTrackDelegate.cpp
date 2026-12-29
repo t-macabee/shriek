@@ -2,6 +2,7 @@
 
 #include <QAbstractItemView>
 #include <QEvent>
+#include <QHash>
 #include <QFontMetrics>
 #include <QMouseEvent>
 #include <QPainter>
@@ -260,7 +261,7 @@ void AlbumTrackDelegate::paint(QPainter *painter, const QStyleOptionViewItem &op
     QPainterPath clipPath;
     clipPath.addRoundedRect(QRectF(cover), kCoverRadius, kCoverRadius);
     const QPixmap pixmap = m_covers
-        ? m_covers->lookupOrRequest(album->dirPath, album->sampleTrackPath)
+        ? m_covers->lookupOrRequest(album->dirPath, album->sampleTrackPath, album->trackPaths)
         : QPixmap();
     painter->save();
     painter->setClipPath(clipPath);
@@ -293,10 +294,17 @@ void AlbumTrackDelegate::paint(QPainter *painter, const QStyleOptionViewItem &op
     const QFontMetrics trackMetrics(trackFont);
     const QFontMetrics playingMetrics(playingTrackFont);
 
+    QHash<qint64, int> totalTrackOccurrences;
+    for (const Track &track : album->tracks)
+        ++totalTrackOccurrences[track.id];
+    QHash<qint64, int> trackOccurrences;
     for (int i = 0; i < album->tracks.size(); ++i) {
         const Track &track = album->tracks.at(i);
+        const int occurrence = trackOccurrences[track.id]++;
         const QRect row = trackRowRect(option.rect, i);
-        const bool isPlaying = track.id == m_playingTrackId;
+        const bool isPlaying = track.id == m_playingTrackId
+            && (occurrence == m_playingOccurrence
+                || totalTrackOccurrences.value(track.id) == 1);
         const bool isSelected = track.id == m_selectedTrackId;
         const bool isHovered = track.id == m_hoveredTrackId;
 
@@ -475,9 +483,10 @@ bool AlbumTrackDelegate::editorEvent(QEvent *event, QAbstractItemModel *model,
     return false;
 }
 
-void AlbumTrackDelegate::setPlayingTrackId(qint64 trackId)
+void AlbumTrackDelegate::setPlayingTrackId(qint64 trackId, int occurrence)
 {
     m_playingTrackId = trackId;
+    m_playingOccurrence = occurrence;
 }
 
 void AlbumTrackDelegate::clearHover()

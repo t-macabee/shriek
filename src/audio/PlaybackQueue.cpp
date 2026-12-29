@@ -45,7 +45,12 @@ void PlaybackQueue::setShuffle(bool enabled)
 
 void PlaybackQueue::setRepeat(bool enabled)
 {
-    m_repeat = enabled;
+    setRepeatMode(enabled ? RepeatMode::All : RepeatMode::Off);
+}
+
+void PlaybackQueue::setRepeatMode(RepeatMode mode)
+{
+    m_repeatMode = mode;
 }
 
 bool PlaybackQueue::jumpToIndex(int trackIndex)
@@ -165,19 +170,22 @@ std::optional<int> PlaybackQueue::nextIndex() const
     if (m_tracks.isEmpty() || m_currentIndex < 0)
         return std::nullopt;
 
+    if (m_repeatMode == RepeatMode::One)
+        return m_currentIndex;
+
     if (m_shuffle) {
         if (m_shuffleOrder.isEmpty())
             return std::nullopt;
         if (m_shufflePos + 1 < m_shuffleOrder.size())
             return m_shuffleOrder.at(m_shufflePos + 1);
-        if (m_repeat)
+        if (m_repeatMode == RepeatMode::All)
             return m_shuffleOrder.first();
         return std::nullopt;
     }
 
     if (m_currentIndex + 1 < m_tracks.size())
         return m_currentIndex + 1;
-    if (m_repeat)
+    if (m_repeatMode == RepeatMode::All)
         return 0;
     return std::nullopt;
 }
@@ -192,14 +200,14 @@ std::optional<int> PlaybackQueue::previousIndex() const
             return std::nullopt;
         if (m_shufflePos > 0)
             return m_shuffleOrder.at(m_shufflePos - 1);
-        if (m_repeat)
+        if (m_repeatMode != RepeatMode::Off)
             return m_shuffleOrder.last();
         return m_shuffleOrder.first();
     }
 
     if (m_currentIndex > 0)
         return m_currentIndex - 1;
-    if (m_repeat)
+    if (m_repeatMode != RepeatMode::Off)
         return m_tracks.size() - 1;
     return 0;
 }

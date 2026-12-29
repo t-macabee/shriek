@@ -109,6 +109,10 @@ void LibraryDb::captureError()
 
 void LibraryDb::close()
 {
+    if (m_upsertStmt) {
+        sqlite3_finalize(m_upsertStmt);
+        m_upsertStmt = nullptr;
+    }
     if (m_db) {
         sqlite3_close(m_db);
         m_db = nullptr;
@@ -281,33 +285,37 @@ bool LibraryDb::upsertTrack(const Track &track)
             duration_sec = excluded.duration_sec;
     )SQL";
 
-    Statement st;
-    if (sqlite3_prepare_v2(m_db, kSql, -1, &st.stmt, nullptr) != SQLITE_OK) {
-        captureError();
-        return false;
+    if (!m_upsertStmt) {
+        if (sqlite3_prepare_v2(m_db, kSql, -1, &m_upsertStmt, nullptr) != SQLITE_OK) {
+            captureError();
+            return false;
+        }
     }
 
-    const QByteArray pathUtf8 = track.path.toUtf8();
-    sqlite3_bind_text(st.stmt, 1, pathUtf8.constData(), pathUtf8.size(), SQLITE_TRANSIENT);
-    const QByteArray dirUtf8 = track.dirPath.toUtf8();
-    sqlite3_bind_text(st.stmt, 2, dirUtf8.constData(), dirUtf8.size(), SQLITE_TRANSIENT);
-    const QByteArray fileNameUtf8 = track.fileName.toUtf8();
-    sqlite3_bind_text(st.stmt, 3, fileNameUtf8.constData(), fileNameUtf8.size(), SQLITE_TRANSIENT);
-    sqlite3_bind_int64(st.stmt, 4, track.fileSize);
-    sqlite3_bind_int64(st.stmt, 5, track.mtimeSec);
-    bindNullableText(st.stmt, 6, track.title);
-    bindNullableText(st.stmt, 7, track.artist);
-    bindNullableText(st.stmt, 8, track.albumArtist);
-    bindNullableText(st.stmt, 9, track.album);
-    bindNullableText(st.stmt, 10, track.genre);
-    bindNullableInt(st.stmt, 11, track.trackNo);
-    bindNullableInt(st.stmt, 12, track.discNo);
-    bindNullableInt(st.stmt, 13, track.year);
-    sqlite3_bind_int(st.stmt, 14, track.durationSec);
-    sqlite3_bind_int(st.stmt, 15, track.rating);
-    sqlite3_bind_int64(st.stmt, 16, track.addedAt);
+    sqlite3_reset(m_upsertStmt);
+    sqlite3_clear_bindings(m_upsertStmt);
 
-    if (sqlite3_step(st.stmt) != SQLITE_DONE) {
+    const QByteArray pathUtf8 = track.path.toUtf8();
+    sqlite3_bind_text(m_upsertStmt, 1, pathUtf8.constData(), pathUtf8.size(), SQLITE_TRANSIENT);
+    const QByteArray dirUtf8 = track.dirPath.toUtf8();
+    sqlite3_bind_text(m_upsertStmt, 2, dirUtf8.constData(), dirUtf8.size(), SQLITE_TRANSIENT);
+    const QByteArray fileNameUtf8 = track.fileName.toUtf8();
+    sqlite3_bind_text(m_upsertStmt, 3, fileNameUtf8.constData(), fileNameUtf8.size(), SQLITE_TRANSIENT);
+    sqlite3_bind_int64(m_upsertStmt, 4, track.fileSize);
+    sqlite3_bind_int64(m_upsertStmt, 5, track.mtimeSec);
+    bindNullableText(m_upsertStmt, 6, track.title);
+    bindNullableText(m_upsertStmt, 7, track.artist);
+    bindNullableText(m_upsertStmt, 8, track.albumArtist);
+    bindNullableText(m_upsertStmt, 9, track.album);
+    bindNullableText(m_upsertStmt, 10, track.genre);
+    bindNullableInt(m_upsertStmt, 11, track.trackNo);
+    bindNullableInt(m_upsertStmt, 12, track.discNo);
+    bindNullableInt(m_upsertStmt, 13, track.year);
+    sqlite3_bind_int(m_upsertStmt, 14, track.durationSec);
+    sqlite3_bind_int(m_upsertStmt, 15, track.rating);
+    sqlite3_bind_int64(m_upsertStmt, 16, track.addedAt);
+
+    if (sqlite3_step(m_upsertStmt) != SQLITE_DONE) {
         captureError();
         return false;
     }
@@ -523,7 +531,10 @@ std::optional<qint64> LibraryDb::createPlaylist(const QString &name)
     sqlite3_bind_int64(st.stmt, 3, QDateTime::currentSecsSinceEpoch());
 
     if (sqlite3_step(st.stmt) != SQLITE_DONE) {
-        captureError();
+        if (sqlite3_extended_errcode(m_db) == SQLITE_CONSTRAINT_UNIQUE)
+            m_lastError = QStringLiteral("A playlist with that name already exists.");
+        else
+            captureError();
         return std::nullopt;
     }
     return sqlite3_last_insert_rowid(m_db);
@@ -555,7 +566,14 @@ bool LibraryDb::renamePlaylist(qint64 playlistId, const QString &newName)
     sqlite3_bind_int64(st.stmt, 2, playlistId);
 
     if (sqlite3_step(st.stmt) != SQLITE_DONE) {
-        captureError();
+        if (sqlite3_extended_errcode(m_db) == SQLITE_CONSTRAINT_UNIQUE)
+            m_lastError = QStringLiteral("A playlist with that name already exists.");
+        else
+            captureError();
+        return false;
+    }
+    if (sqlite3_changes(m_db) == 0) {
+        m_lastError = QStringLiteral("Playlist not found.");
         return false;
     }
     return true;
@@ -577,6 +595,10 @@ bool LibraryDb::deletePlaylist(qint64 playlistId)
     sqlite3_bind_int64(st.stmt, 1, playlistId);
     if (sqlite3_step(st.stmt) != SQLITE_DONE) {
         captureError();
+        return false;
+    }
+    if (sqlite3_changes(m_db) == 0) {
+        m_lastError = QStringLiteral("Playlist not found.");
         return false;
     }
     return true;

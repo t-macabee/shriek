@@ -8,6 +8,7 @@
 #include "library/Track.h"
 
 struct sqlite3;
+struct sqlite3_stmt;
 
 class LibraryDb final
 {
@@ -62,6 +63,7 @@ private:
     void captureError();
 
     sqlite3 *m_db = nullptr;
+    sqlite3_stmt *m_upsertStmt = nullptr;
     QString m_path;
     QString m_lastError;
 };

@@ -21,6 +21,8 @@ public:
     LibraryScanner(const LibraryScanner &) = delete;
     LibraryScanner &operator=(const LibraryScanner &) = delete;
 
+    static bool readTrackTags(const QString &path, Track &track);
+
     bool isRunning() const { return m_thread != nullptr; }
     void startScan(const QString &dbPath, const QStringList &folders);
     void cancelAndWait();

@@ -23,6 +23,7 @@ class QLabel;
 class QLineEdit;
 class QListView;
 class QMenu;
+class QModelIndex;
 class QProgressBar;
 class QSplitter;
 class QStackedWidget;
@@ -39,6 +40,7 @@ class MainWindow final : public QMainWindow
 
 public:
     explicit MainWindow(QWidget *parent = nullptr);
+    void raiseToFront();
 
 public slots:
     void openExternalFiles(const QStringList &paths);
@@ -59,6 +61,11 @@ private:
     void syncNextQueuedFile();
     void applyCurrentView();
     void refreshNowPlayingIfActive();
+    QVector<LibraryTreeModel::FilterSelection> expandedSidebarSelections() const;
+    void restoreSidebarExpansion(const QVector<LibraryTreeModel::FilterSelection> &selections);
+    void selectSidebarIndex(const QModelIndex &index);
+    void applyPlayingTrackId(qint64 trackId);
+    void updateMprisCapabilities();
     void setOpenEnabled(bool enabled);
     void addLibraryFolder();
     void manageLibraryFolders();

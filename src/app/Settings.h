@@ -37,4 +37,13 @@ public:
 
     QByteArray windowGeometry() const;
     void setWindowGeometry(const QByteArray &geometry);
+
+    int sidebarWidth() const;
+    void setSidebarWidth(int width);
+
+    QString searchScope() const;
+    void setSearchScope(const QString &scope);
+
+    QByteArray sidebarSelectionState() const;
+    void setSidebarSelectionState(const QByteArray &state);
 };

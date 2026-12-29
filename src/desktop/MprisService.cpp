@@ -1,5 +1,6 @@
 #include "desktop/MprisService.h"
 
+#include <QCryptographicHash>
 #include <QDBusAbstractAdaptor>
 #include <QDBusConnection>
 #include <QDBusMessage>
@@ -19,6 +20,12 @@ const QString kPlayerInterface = QStringLiteral("org.mpris.MediaPlayer2.Player")
 QString noTrackId()
 {
     return QStringLiteral("/org/mpris/MediaPlayer2/TrackList/NoTrack");
+}
+
+QString externalTrackId(const QString &pathOrLabel)
+{
+    const QByteArray hash = QCryptographicHash::hash(pathOrLabel.toUtf8(), QCryptographicHash::Sha1);
+    return QStringLiteral("/org/shriek/track/ext_%1").arg(QString::fromLatin1(hash.toHex()));
 }
 
 }
@@ -126,17 +133,15 @@ public:
 
     QString playbackStatus() const { return m_service->m_playbackStatus; }
 
-    QString loopStatus() const
-    {
-        return m_service->m_repeat ? QStringLiteral("Playlist") : QStringLiteral("None");
-    }
+    QString loopStatus() const { return m_service->m_loopStatus; }
 
     void setLoopStatus(const QString &value)
     {
-        if (value == QStringLiteral("None"))
-            emit m_service->repeatRequested(false);
-        else if (value == QStringLiteral("Track") || value == QStringLiteral("Playlist"))
-            emit m_service->repeatRequested(true);
+        if (value == QStringLiteral("None")
+            || value == QStringLiteral("Track")
+            || value == QStringLiteral("Playlist")) {
+            emit m_service->loopStatusRequested(value);
+        }
     }
 
     double rate() const { return 1.0; }
@@ -161,11 +166,11 @@ public:
     qlonglong position() const { return m_service->m_positionUs; }
     double minimumRate() const { return 1.0; }
     double maximumRate() const { return 1.0; }
-    bool canGoNext() const { return true; }
-    bool canGoPrevious() const { return true; }
-    bool canPlay() const { return true; }
-    bool canPause() const { return true; }
-    bool canSeek() const { return true; }
+    bool canGoNext() const { return m_service->m_canGoNext; }
+    bool canGoPrevious() const { return m_service->m_canGoPrevious; }
+    bool canPlay() const { return m_service->m_canPlay; }
+    bool canPause() const { return m_service->m_canPause; }
+    bool canSeek() const { return m_service->m_canSeek; }
     bool canControl() const { return true; }
 
 public slots:
@@ -204,12 +209,23 @@ public slots:
         emit m_service->seekRequested(offsetUs / 1'000'000.0);
     }
 
-    void SetPosition(const QDBusObjectPath &, qlonglong positionUs)
+    void SetPosition(const QDBusObjectPath &trackId, qlonglong positionUs)
     {
+        const QString currentTrackId = m_service->m_metadata
+            .value(QStringLiteral("mpris:trackid"))
+            .value<QDBusObjectPath>()
+            .path();
+        if (currentTrackId.isEmpty() || currentTrackId == noTrackId()
+            || trackId.path() != currentTrackId) {
+            return;
+        }
         emit m_service->setPositionRequested(std::max<qlonglong>(0, positionUs) / 1'000'000.0);
     }
 
-    void OpenUri(const QString &) {}
+    void OpenUri(const QString &uri)
+    {
+        emit m_service->openUriRequested(uri);
+    }
 
 signals:
     void Seeked(qlonglong positionUs);
@@ -278,33 +294,54 @@ void MprisService::setPlaybackState(AudioPlayer::PlaybackState state)
                           {{QStringLiteral("PlaybackStatus"), m_playbackStatus}});
 }
 
-void MprisService::setTrack(const Track *track, const QString &fallbackLabel, const QString &artUrl)
+void MprisService::setTrack(const Track *track, const QString &fallbackLabel, const QString &artUrl,
+                            const QString &fallbackPath, int fallbackDurationSec)
 {
     QVariantMap metadata;
-    if (!track && fallbackLabel.isEmpty()) {
+    const QString path = track ? track->path : fallbackPath;
+    const bool hasTrack = track || !fallbackPath.isEmpty() || !fallbackLabel.isEmpty();
+    if (!hasTrack) {
         metadata.insert(QStringLiteral("mpris:trackid"),
                         QVariant::fromValue(QDBusObjectPath(noTrackId())));
-    } else if (!track) {
-        metadata.insert(QStringLiteral("mpris:trackid"),
-                        QVariant::fromValue(QDBusObjectPath(
-                            QStringLiteral("/org/shriek/track/0"))));
-        metadata.insert(QStringLiteral("xesam:title"), fallbackLabel);
     } else {
+        QString trackId;
+        if (track && track->id > 0)
+            trackId = QStringLiteral("/org/shriek/track/%1").arg(track->id);
+        else if (!path.isEmpty())
+            trackId = externalTrackId(path);
+        else
+            trackId = externalTrackId(fallbackLabel);
         metadata.insert(QStringLiteral("mpris:trackid"),
-                        QVariant::fromValue(QDBusObjectPath(
-                            QStringLiteral("/org/shriek/track/%1").arg(track->id))));
-        metadata.insert(QStringLiteral("mpris:length"),
-                        static_cast<qlonglong>(std::max(0, track->durationSec)) * 1'000'000LL);
-        metadata.insert(QStringLiteral("xesam:title"),
-                        track->title.isEmpty() ? track->fileName : track->title);
+                        QVariant::fromValue(QDBusObjectPath(trackId)));
 
-        const QString artist = !track->artist.isEmpty() ? track->artist : track->albumArtist;
-        if (!artist.isEmpty())
-            metadata.insert(QStringLiteral("xesam:artist"), QStringList{artist});
-        if (!track->album.isEmpty())
-            metadata.insert(QStringLiteral("xesam:album"), track->album);
-        metadata.insert(QStringLiteral("xesam:url"),
-                        QUrl::fromLocalFile(track->path).toString());
+        const int durationSec = track ? track->durationSec : fallbackDurationSec;
+        if (track && track->id > 0) {
+            metadata.insert(QStringLiteral("mpris:length"),
+                            static_cast<qlonglong>(std::max(0, durationSec)) * 1'000'000LL);
+        } else if (durationSec > 0) {
+            metadata.insert(QStringLiteral("mpris:length"),
+                            static_cast<qlonglong>(durationSec) * 1'000'000LL);
+        }
+
+        QString title = fallbackLabel;
+        if (track) {
+            if (!track->title.isEmpty())
+                title = track->title;
+            else if (!track->fileName.isEmpty())
+                title = track->fileName;
+        }
+        if (!title.isEmpty())
+            metadata.insert(QStringLiteral("xesam:title"), title);
+
+        if (track) {
+            const QString artist = !track->artist.isEmpty() ? track->artist : track->albumArtist;
+            if (!artist.isEmpty())
+                metadata.insert(QStringLiteral("xesam:artist"), QStringList{artist});
+            if (!track->album.isEmpty())
+                metadata.insert(QStringLiteral("xesam:album"), track->album);
+        }
+        if (!path.isEmpty())
+            metadata.insert(QStringLiteral("xesam:url"), QUrl::fromLocalFile(path).toString());
         if (!artUrl.isEmpty())
             metadata.insert(QStringLiteral("mpris:artUrl"), artUrl);
     }
@@ -361,14 +398,36 @@ void MprisService::setShuffle(bool enabled)
                           {{QStringLiteral("Shuffle"), m_shuffle}});
 }
 
-void MprisService::setRepeat(bool enabled)
+void MprisService::setLoopStatus(const QString &status)
 {
-    if (m_repeat == enabled)
+    const QString normalized = (status == QStringLiteral("Track")
+                                || status == QStringLiteral("Playlist"))
+        ? status
+        : QStringLiteral("None");
+    if (m_loopStatus == normalized)
         return;
-    m_repeat = enabled;
+    m_loopStatus = normalized;
     emitPropertiesChanged(kPlayerInterface,
-                          {{QStringLiteral("LoopStatus"),
-                            m_repeat ? QStringLiteral("Playlist") : QStringLiteral("None")}});
+                          {{QStringLiteral("LoopStatus"), m_loopStatus}});
+}
+
+void MprisService::setCapabilities(bool canGoNext, bool canGoPrevious, bool canPlay,
+                                   bool canPause, bool canSeek)
+{
+    QVariantMap changed;
+    const auto update = [&changed](const char *name, bool &field, bool value) {
+        if (field == value)
+            return;
+        field = value;
+        changed.insert(QString::fromLatin1(name), value);
+    };
+    update("CanGoNext", m_canGoNext, canGoNext);
+    update("CanGoPrevious", m_canGoPrevious, canGoPrevious);
+    update("CanPlay", m_canPlay, canPlay);
+    update("CanPause", m_canPause, canPause);
+    update("CanSeek", m_canSeek, canSeek);
+    if (!changed.isEmpty())
+        emitPropertiesChanged(kPlayerInterface, changed);
 }
 
 void MprisService::emitPropertiesChanged(const QString &interfaceName, const QVariantMap &changed)

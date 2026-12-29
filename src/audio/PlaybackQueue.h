@@ -10,6 +10,12 @@
 class PlaybackQueue final
 {
 public:
+    enum class RepeatMode {
+        Off,
+        All,
+        One
+    };
+
     void setQueue(const QVector<Track> &tracks, int startIndex);
     void clear();
 
@@ -18,9 +24,11 @@ public:
     std::optional<Track> currentTrack() const;
 
     bool isShuffle() const { return m_shuffle; }
-    bool isRepeat() const { return m_repeat; }
+    bool isRepeat() const { return m_repeatMode != RepeatMode::Off; }
+    RepeatMode repeatMode() const { return m_repeatMode; }
     void setShuffle(bool enabled);
     void setRepeat(bool enabled);
+    void setRepeatMode(RepeatMode mode);
 
     bool jumpToIndex(int trackIndex);
     void updateTrackRating(qint64 trackId, int rating);
@@ -37,7 +45,7 @@ private:
     QVector<Track> m_tracks;
     int m_currentIndex = -1;
     bool m_shuffle = false;
-    bool m_repeat = false;
+    RepeatMode m_repeatMode = RepeatMode::Off;
     QVector<int> m_shuffleOrder;
     int m_shufflePos = -1;
 };

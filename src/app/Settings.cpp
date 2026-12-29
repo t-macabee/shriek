@@ -18,6 +18,9 @@ const QString kEqualizerEnabledKey = QStringLiteral("audio/eq_enabled");
 const QString kEqualizerPreampKey = QStringLiteral("audio/eq_preamp");
 const QString kEqualizerBandsKey = QStringLiteral("audio/eq_bands");
 const QString kWindowGeometryKey = QStringLiteral("window/geometry");
+const QString kSidebarWidthKey = QStringLiteral("window/sidebar_width");
+const QString kSearchScopeKey = QStringLiteral("search/scope");
+const QString kSidebarSelectionKey = QStringLiteral("sidebar/selection");
 
 }
 
@@ -170,4 +173,40 @@ void Settings::setWindowGeometry(const QByteArray &geometry)
 {
     QSettings settings;
     settings.setValue(kWindowGeometryKey, geometry);
+}
+
+int Settings::sidebarWidth() const
+{
+    QSettings settings;
+    return std::clamp(settings.value(kSidebarWidthKey, 230).toInt(), 160, 1200);
+}
+
+void Settings::setSidebarWidth(int width)
+{
+    QSettings settings;
+    settings.setValue(kSidebarWidthKey, std::clamp(width, 160, 1200));
+}
+
+QString Settings::searchScope() const
+{
+    QSettings settings;
+    return settings.value(kSearchScopeKey, QStringLiteral("All")).toString();
+}
+
+void Settings::setSearchScope(const QString &scope)
+{
+    QSettings settings;
+    settings.setValue(kSearchScopeKey, scope);
+}
+
+QByteArray Settings::sidebarSelectionState() const
+{
+    QSettings settings;
+    return settings.value(kSidebarSelectionKey).toByteArray();
+}
+
+void Settings::setSidebarSelectionState(const QByteArray &state)
+{
+    QSettings settings;
+    settings.setValue(kSidebarSelectionKey, state);
 }

@@ -31,7 +31,7 @@ QVariant PlaylistTracksModel::data(const QModelIndex &index, int role) const
     const Track &track = m_tracks.at(index.row());
     switch (role) {
     case Qt::DisplayRole: {
-        const QString artist = !track.albumArtist.isEmpty() ? track.albumArtist : track.artist;
+        const QString artist = !track.artist.isEmpty() ? track.artist : track.albumArtist;
         const QString title = !track.title.isEmpty() ? track.title : track.fileName;
         const QString label = artist.isEmpty() ? title : (artist + QStringLiteral("  \u2014  ") + title);
         return QStringLiteral("%1   %2   \u00b7   %3")
@@ -42,12 +42,12 @@ QVariant PlaylistTracksModel::data(const QModelIndex &index, int role) const
         QFont font;
         font.setFamilies({QStringLiteral("Inter"), QStringLiteral("Noto Sans"), QStringLiteral("Sans Serif")});
         font.setPointSizeF(9.5);
-        font.setWeight(track.id == m_playingTrackId ? QFont::DemiBold : QFont::Normal);
+        font.setWeight(isPlayingRow(index.row()) ? QFont::DemiBold : QFont::Normal);
         return font;
     }
     case Qt::ForegroundRole:
-        return QColor(track.id == m_playingTrackId ? QStringLiteral("#e06c4e")
-                                                   : QStringLiteral("#dce0e8"));
+        return QColor(isPlayingRow(index.row()) ? QStringLiteral("#e06c4e")
+                                                : QStringLiteral("#dce0e8"));
     case Qt::SizeHintRole:
         return QSize(0, 36);
     default:
@@ -112,12 +112,15 @@ bool PlaylistTracksModel::dropMimeData(const QMimeData *data, Qt::DropAction act
         return false;
 
     targetRow = qBound(0, targetRow, m_tracks.size());
-    const int destIndex = (targetRow > sourceRow) ? targetRow - 1 : targetRow;
+    if (!beginMoveRows(QModelIndex(), sourceRow, sourceRow, QModelIndex(), targetRow))
+        return false;
 
-    beginResetModel();
+    // Rows are moved in-place here; removeRows() is intentionally not implemented,
+    // so Qt's InternalMove cleanup cannot delete the moved row again.
+    const int destIndex = (targetRow > sourceRow) ? targetRow - 1 : targetRow;
     Track moved = m_tracks.takeAt(sourceRow);
     m_tracks.insert(destIndex, moved);
-    endResetModel();
+    endMoveRows();
     emit orderChanged(trackIds());
     return true;
 }
@@ -129,14 +132,34 @@ void PlaylistTracksModel::setTracks(const QVector<Track> &tracks)
     endResetModel();
 }
 
-void PlaylistTracksModel::setPlayingTrackId(qint64 trackId)
+void PlaylistTracksModel::setPlayingTrackId(qint64 trackId, int occurrence)
 {
-    if (m_playingTrackId == trackId)
+    if (m_playingTrackId == trackId && m_playingOccurrence == occurrence)
         return;
     m_playingTrackId = trackId;
+    m_playingOccurrence = occurrence;
     if (!m_tracks.isEmpty()) {
         emit dataChanged(index(0), index(m_tracks.size() - 1), {Qt::FontRole, Qt::ForegroundRole});
     }
+}
+
+bool PlaylistTracksModel::isPlayingRow(int row) const
+{
+    if (row < 0 || row >= m_tracks.size())
+        return false;
+    const qint64 trackId = m_tracks.at(row).id;
+    if (trackId != m_playingTrackId)
+        return false;
+    int occurrence = 0;
+    int total = 0;
+    for (int i = 0; i < m_tracks.size(); ++i) {
+        if (m_tracks.at(i).id != trackId)
+            continue;
+        if (i < row)
+            ++occurrence;
+        ++total;
+    }
+    return total == 1 || occurrence == m_playingOccurrence;
 }
 
 void PlaylistTracksModel::updateTrackRating(qint64 trackId, int rating)
