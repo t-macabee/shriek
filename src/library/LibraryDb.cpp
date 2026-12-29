@@ -193,9 +193,9 @@ bool LibraryDb::createSchema()
             rating       INTEGER NOT NULL DEFAULT 0 CHECK (rating BETWEEN 0 AND 5),
             added_at     INTEGER NOT NULL
         );
-        CREATE INDEX IF NOT EXISTS idx_tracks_dir_path ON tracks(dir_path);
-        CREATE INDEX IF NOT EXISTS idx_tracks_album ON tracks(album_artist, artist, album);
-        CREATE INDEX IF NOT EXISTS idx_tracks_genre ON tracks(genre);
+        DROP INDEX IF EXISTS idx_tracks_dir_path;
+        DROP INDEX IF EXISTS idx_tracks_album;
+        DROP INDEX IF EXISTS idx_tracks_genre;
 
         CREATE TABLE IF NOT EXISTS playlists (
             id         INTEGER PRIMARY KEY AUTOINCREMENT,

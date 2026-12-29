@@ -126,6 +126,9 @@ private slots:
     void missingFilePruning();
     void ratingPersistence();
     void playlistCreateRenameDeleteAndReorder();
+    void deleteTracksUnderOverlappingFolders();
+    void scannerSkipsHiddenEntries();
+    void scannerHandlesDirectorySymlinks();
 };
 
 void LibraryDbTest::schemaInit()
@@ -375,6 +378,123 @@ void LibraryDbTest::playlistCreateRenameDeleteAndReorder()
     QVERIFY(db.deletePlaylist(*firstId));
     QVERIFY(db.fetchPlaylists().isEmpty());
     QVERIFY(db.fetchPlaylistTracks(*firstId).isEmpty());
+}
+
+void LibraryDbTest::deleteTracksUnderOverlappingFolders()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+
+    LibraryDb db;
+    QVERIFY2(db.open(dir.filePath(QStringLiteral("library.db"))), qPrintable(db.lastError()));
+
+    const QString musicRoot = dir.filePath(QStringLiteral("music"));
+    const QString rockRoot = musicRoot + QStringLiteral("/rock");
+    const QString liveDir = rockRoot + QStringLiteral("/live");
+    const QString jazzDir = musicRoot + QStringLiteral("/jazz");
+    const QString siblingRoot = dir.filePath(QStringLiteral("music-other"));
+
+    QVERIFY(QDir().mkpath(rockRoot));
+    QVERIFY(QDir().mkpath(liveDir));
+    QVERIFY(QDir().mkpath(jazzDir));
+    QVERIFY(QDir().mkpath(siblingRoot));
+
+    const QString topPath = musicRoot + QStringLiteral("/top.flac");
+    const QString jazzPath = jazzDir + QStringLiteral("/jazz.flac");
+    const QString rockPath = rockRoot + QStringLiteral("/rock.flac");
+    const QString livePath = liveDir + QStringLiteral("/live.flac");
+    const QString siblingPath = siblingRoot + QStringLiteral("/other.flac");
+
+    for (const QString &path : {topPath, jazzPath, rockPath, livePath, siblingPath})
+        QVERIFY(db.upsertTrack(makeTrack(path, QFileInfo(path).completeBaseName())));
+    QCOMPARE(db.fetchAllTracks().size(), 5);
+
+    // Removing the parent root keeps tracks covered by the nested remaining root.
+    QVERIFY(db.deleteTracksUnderFolder(musicRoot + QStringLiteral("/"), {rockRoot}));
+    QVector<qint64> remainingIds = idsOf(db.fetchAllTracks());
+    QCOMPARE(remainingIds.size(), 3);
+
+    QStringList remainingPaths;
+    for (const Track &track : db.fetchAllTracks())
+        remainingPaths.append(track.path);
+    remainingPaths.sort();
+    QStringList expectedPaths = {QFileInfo(rockPath).absoluteFilePath(),
+                                 QFileInfo(livePath).absoluteFilePath(),
+                                 QFileInfo(siblingPath).absoluteFilePath()};
+    expectedPaths.sort();
+    QCOMPARE(remainingPaths, expectedPaths);
+
+    // Removing a nested root is a no-op while a covering parent root remains.
+    QVERIFY(db.deleteTracksUnderFolder(rockRoot, {musicRoot}));
+    QCOMPARE(db.fetchAllTracks().size(), 3);
+
+    // Without remaining roots, the nested folder and its subfolders are removed,
+    // but sibling directories sharing a name prefix are untouched.
+    QVERIFY(db.deleteTracksUnderFolder(rockRoot, {}));
+    const QVector<Track> finalTracks = db.fetchAllTracks();
+    QCOMPARE(finalTracks.size(), 1);
+    QCOMPARE(finalTracks.first().path, QFileInfo(siblingPath).absoluteFilePath());
+}
+
+void LibraryDbTest::scannerSkipsHiddenEntries()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString musicDir = dir.filePath(QStringLiteral("music"));
+    const QString hiddenDir = musicDir + QStringLiteral("/.hidden");
+    QVERIFY(QDir().mkpath(hiddenDir));
+
+    const QString visiblePath = musicDir + QStringLiteral("/visible.wav");
+    const QString hiddenFilePath = musicDir + QStringLiteral("/.hidden-file.wav");
+    const QString hiddenDirPath = hiddenDir + QStringLiteral("/hidden.wav");
+    QVERIFY(writeTinyWav(visiblePath));
+    QVERIFY(writeTinyWav(hiddenFilePath));
+    QVERIFY(writeTinyWav(hiddenDirPath));
+
+    LibraryDb db;
+    const QString dbPath = dir.filePath(QStringLiteral("library.db"));
+    QVERIFY2(db.open(dbPath), qPrintable(db.lastError()));
+
+    LibraryScanner scanner;
+    const ScanResult result = runScan(scanner, dbPath, {musicDir});
+    QVERIFY2(result.ok, qPrintable(result.error));
+    QCOMPARE(result.summary.added, 1);
+    QCOMPARE(result.summary.errors, 0);
+
+    const QVector<Track> tracks = db.fetchAllTracks();
+    QCOMPARE(tracks.size(), 1);
+    QCOMPARE(tracks.first().path, QFileInfo(visiblePath).absoluteFilePath());
+}
+
+void LibraryDbTest::scannerHandlesDirectorySymlinks()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString musicDir = dir.filePath(QStringLiteral("music"));
+    const QString realDir = musicDir + QStringLiteral("/real");
+    QVERIFY(QDir().mkpath(realDir));
+
+    const QString songPath = realDir + QStringLiteral("/song.wav");
+    QVERIFY(writeTinyWav(songPath));
+
+    const QString aliasPath = musicDir + QStringLiteral("/alias");
+    const QString loopPath = musicDir + QStringLiteral("/loop");
+    QVERIFY(QFile::link(realDir, aliasPath));
+    QVERIFY(QFile::link(musicDir, loopPath));
+
+    LibraryDb db;
+    const QString dbPath = dir.filePath(QStringLiteral("library.db"));
+    QVERIFY2(db.open(dbPath), qPrintable(db.lastError()));
+
+    LibraryScanner scanner;
+    const ScanResult result = runScan(scanner, dbPath, {musicDir});
+    QVERIFY2(result.ok, qPrintable(result.error));
+    QCOMPARE(result.summary.added, 1);
+    QCOMPARE(result.summary.errors, 0);
+
+    const QVector<Track> tracks = db.fetchAllTracks();
+    QCOMPARE(tracks.size(), 1);
+    QVERIFY(QFileInfo::exists(tracks.first().path));
 }
 
 QTEST_GUILESS_MAIN(LibraryDbTest)

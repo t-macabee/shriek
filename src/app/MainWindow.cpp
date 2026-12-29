@@ -100,6 +100,19 @@ QString formatTrackLabel(const QString &filePath)
     return QFileInfo(filePath).fileName();
 }
 
+QString formatTrackLabel(const Track &track)
+{
+    const QString artist = track.artist.trimmed();
+    const QString title = track.title.trimmed();
+    if (!artist.isEmpty() && !title.isEmpty())
+        return artist + QStringLiteral(" - ") + title;
+    if (!title.isEmpty())
+        return title;
+    if (track.id > 0)
+        return track.fileName.isEmpty() ? QFileInfo(track.path).fileName() : track.fileName;
+    return formatTrackLabel(track.path);
+}
+
 QString formatStats(const LibraryStats &stats)
 {
     const double mb = static_cast<double>(stats.totalSizeBytes) / (1024.0 * 1024.0);
@@ -171,7 +184,7 @@ std::optional<LibraryTreeModel::FilterSelection> decodeSidebarSelection(const QB
 MainWindow::MainWindow(QWidget *parent)
     : QMainWindow(parent)
 {
-    Theme::apply(this);
+    Theme::apply();
 
     const QStringList searchScopes = {
         QStringLiteral("All"),
@@ -653,10 +666,8 @@ MainWindow::MainWindow(QWidget *parent)
                     externalTrack.dirPath = fileInfo.absolutePath();
                     externalTrack.fileName = fileInfo.fileName();
                     LibraryScanner::readTrackTags(filePath, externalTrack);
-                    loadFile(filePath, trackId);
-                    m_mpris->setTrack(&externalTrack, formatTrackLabel(filePath), QString());
-                    m_coverCache->resolveArtUrlAsync(externalTrack.dirPath, filePath);
-                    updateMprisCapabilities();
+                    m_player->loadFile(filePath);
+                    updateActiveTrackUi(externalTrack);
                 }
             });
     connect(m_trackDelegate, &AlbumTrackDelegate::ratingChanged, this,
@@ -1641,29 +1652,16 @@ void MainWindow::updateMprisCapabilities()
     m_mpris->setCapabilities(canGoNext, canGoPrevious, hasFile, hasFile, hasFile && hasDuration);
 }
 
-void MainWindow::loadFile(const QString &filePath, qint64 trackId)
-{
-    const QString label = formatTrackLabel(filePath);
-    setWindowTitle(label + QStringLiteral(" \u2014 Shriek"));
-    statusBar()->clearMessage();
-    applyPlayingTrackId(trackId);
-    m_player->loadFile(filePath);
-    updateMprisCapabilities();
-}
-
 void MainWindow::playTrack(const Track &track)
 {
-    loadFile(track.path, track.id);
-    const QString label = formatTrackLabel(track.path);
-    m_mpris->setTrack(&track, label, QString());
-    m_coverCache->resolveArtUrlAsync(track.dirPath, track.path);
+    m_player->loadFile(track.path);
+    updateActiveTrackUi(track);
     syncNextQueuedFile();
-    updateMprisCapabilities();
 }
 
 void MainWindow::updateActiveTrackUi(const Track &track)
 {
-    const QString label = formatTrackLabel(track.path);
+    const QString label = formatTrackLabel(track);
     setWindowTitle(label + QStringLiteral(" \u2014 Shriek"));
     statusBar()->clearMessage();
     applyPlayingTrackId(track.id);

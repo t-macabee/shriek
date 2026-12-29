@@ -158,6 +158,103 @@ QFont makeMonoFont(qreal pointSize, QFont::Weight weight = QFont::Normal)
     return font;
 }
 
+struct AlbumPaintStyle
+{
+    QFont metaFont;
+    QFont yearFont;
+    QFont eyebrowFont;
+    QFont albumFont;
+    QFont noteFont;
+    QFont trackFont;
+    QFont playingTrackFont;
+    QFont numberFont;
+    QFont durationFont;
+    QFontMetrics metaMetrics;
+    QFontMetrics yearMetrics;
+    QFontMetrics eyebrowMetrics;
+    QFontMetrics albumMetrics;
+    QFontMetrics trackMetrics;
+    QFontMetrics playingMetrics;
+
+    QColor background;
+    QColor yearPillBorder;
+    QColor yearPillBackground;
+    QColor yearText;
+    QColor countText;
+    QColor accent;
+    QColor albumTitle;
+    QColor hairline;
+    QColor coverPlaceholder;
+    QColor noteGlyph;
+    QColor shadowStrong;
+    QColor shadowSoft;
+    QColor coverBorderMuted;
+    QColor coverBorder;
+    QColor playingRow;
+    QColor selectedRow;
+    QColor hoveredRow;
+    QColor numberHovered;
+    QColor numberNormal;
+    QColor playingTitle;
+    QColor activeTitle;
+    QColor title;
+    QColor starHovered;
+    QColor starNormal;
+    QColor durationHovered;
+    QColor durationNormal;
+
+    AlbumPaintStyle()
+        : metaFont(makeMonoFont(8.0, QFont::Normal))
+        , yearFont(makeMonoFont(8.0, QFont::Medium))
+        , eyebrowFont(makeUiFont(7.25, QFont::Bold, 1.35))
+        , albumFont(makeDisplayFont(15.0, QFont::Bold))
+        , noteFont(makeDisplayFont(30.0, QFont::Normal))
+        , trackFont(makeUiFont(9.5, QFont::Normal))
+        , playingTrackFont(makeUiFont(9.5, QFont::DemiBold))
+        , numberFont(makeMonoFont(8.25, QFont::Normal))
+        , durationFont(makeMonoFont(8.5, QFont::Normal))
+        , metaMetrics(metaFont)
+        , yearMetrics(yearFont)
+        , eyebrowMetrics(eyebrowFont)
+        , albumMetrics(albumFont)
+        , trackMetrics(trackFont)
+        , playingMetrics(playingTrackFont)
+        , background(QStringLiteral("#16191f"))
+        , yearPillBorder(QStringLiteral("#2a303c"))
+        , yearPillBackground(QStringLiteral("#1d2129"))
+        , yearText(QStringLiteral("#c2c9d6"))
+        , countText(QStringLiteral("#646c7e"))
+        , accent(QStringLiteral("#e06c4e"))
+        , albumTitle(QStringLiteral("#f1f3f8"))
+        , hairline(QStringLiteral("#232833"))
+        , coverPlaceholder(QStringLiteral("#1d2129"))
+        , noteGlyph(QStringLiteral("#3c4352"))
+        , shadowStrong(0, 0, 0, 68)
+        , shadowSoft(0, 0, 0, 42)
+        , coverBorderMuted(255, 255, 255, 14)
+        , coverBorder(255, 255, 255, 24)
+        , playingRow(224, 108, 78, 28)
+        , selectedRow(QStringLiteral("#242934"))
+        , hoveredRow(QStringLiteral("#1d212a"))
+        , numberHovered(QStringLiteral("#8e96a6"))
+        , numberNormal(QStringLiteral("#596070"))
+        , playingTitle(QStringLiteral("#ffffff"))
+        , activeTitle(QStringLiteral("#eff2f7"))
+        , title(QStringLiteral("#d5dae4"))
+        , starHovered(QStringLiteral("#5d687d"))
+        , starNormal(QStringLiteral("#434c5f"))
+        , durationHovered(QStringLiteral("#b4bccb"))
+        , durationNormal(QStringLiteral("#7b8396"))
+    {
+    }
+};
+
+const AlbumPaintStyle &albumPaintStyle()
+{
+    static const AlbumPaintStyle style;
+    return style;
+}
+
 void repaintView(const QStyleOptionViewItem &option)
 {
     QWidget *widget = const_cast<QWidget *>(option.widget);
@@ -184,8 +281,10 @@ void AlbumTrackDelegate::paint(QPainter *painter, const QStyleOptionViewItem &op
     if (!album)
         return;
 
+    const AlbumPaintStyle &style = albumPaintStyle();
+
     painter->save();
-    painter->fillRect(option.rect, QColor(QStringLiteral("#16191f")));
+    painter->fillRect(option.rect, style.background);
     painter->setRenderHint(QPainter::Antialiasing, true);
 
     const QRect content = contentRect(option.rect);
@@ -199,22 +298,17 @@ void AlbumTrackDelegate::paint(QPainter *painter, const QStyleOptionViewItem &op
     for (const Track &t : album->tracks)
         totalAlbumSec += t.durationSec;
 
-    const QFont metaFont = makeMonoFont(8.0, QFont::Normal);
-    const QFontMetrics metaMetrics(metaFont);
-    const QFont yearFont = makeMonoFont(8.0, QFont::Medium);
-    const QFontMetrics yearMetrics(yearFont);
-
     int rightEdge = headerRect.right();
     if (album->year) {
         const QString yearText = QString::number(*album->year);
-        const int pillWidth = yearMetrics.horizontalAdvance(yearText) + 16;
+        const int pillWidth = style.yearMetrics.horizontalAdvance(yearText) + 16;
         const int pillHeight = 20;
         const QRect pillRect(rightEdge - pillWidth, headerRect.bottom() - pillHeight - 5, pillWidth, pillHeight);
-        painter->setPen(QColor(QStringLiteral("#2a303c")));
-        painter->setBrush(QColor(QStringLiteral("#1d2129")));
+        painter->setPen(style.yearPillBorder);
+        painter->setBrush(style.yearPillBackground);
         painter->drawRoundedRect(pillRect, 5.0, 5.0);
-        painter->setFont(yearFont);
-        painter->setPen(QColor(QStringLiteral("#c2c9d6")));
+        painter->setFont(style.yearFont);
+        painter->setPen(style.yearText);
         painter->drawText(pillRect, Qt::AlignCenter, yearText);
         rightEdge = pillRect.left() - 12;
     }
@@ -223,11 +317,11 @@ void AlbumTrackDelegate::paint(QPainter *painter, const QStyleOptionViewItem &op
         .arg(album->tracks.size())
         .arg(album->tracks.size() == 1 ? QStringLiteral("track") : QStringLiteral("tracks"))
         .arg(formatDuration(totalAlbumSec));
-    const int countWidth = metaMetrics.horizontalAdvance(countText) + 4;
+    const int countWidth = style.metaMetrics.horizontalAdvance(countText) + 4;
     if (rightEdge - countWidth > headerRect.left() + 180) {
         const QRect countRect(rightEdge - countWidth, headerRect.bottom() - 24, countWidth, 18);
-        painter->setFont(metaFont);
-        painter->setPen(QColor(QStringLiteral("#646c7e")));
+        painter->setFont(style.metaFont);
+        painter->setPen(style.countText);
         painter->drawText(countRect, Qt::AlignRight | Qt::AlignVCenter, countText);
         rightEdge = countRect.left() - 16;
     }
@@ -240,33 +334,29 @@ void AlbumTrackDelegate::paint(QPainter *painter, const QStyleOptionViewItem &op
         ? QStringLiteral("Unknown Album")
         : album->album;
 
-    const QFont eyebrowFont = makeUiFont(7.25, QFont::Bold, 1.35);
-    const QFontMetrics eyebrowMetrics(eyebrowFont);
     const QRect eyebrowRect(headerRect.left(), headerRect.top(), titleAvailWidth, 14);
-    painter->setFont(eyebrowFont);
-    painter->setPen(QColor(QStringLiteral("#e06c4e")));
+    painter->setFont(style.eyebrowFont);
+    painter->setPen(style.accent);
     painter->drawText(eyebrowRect,
                       Qt::AlignLeft | Qt::AlignVCenter,
-                      eyebrowMetrics.elidedText(artistText, Qt::ElideRight, eyebrowRect.width()));
+                      style.eyebrowMetrics.elidedText(artistText, Qt::ElideRight, eyebrowRect.width()));
 
-    const QFont albumFont = makeDisplayFont(15.0, QFont::Bold);
-    const QFontMetrics albumMetrics(albumFont);
     const QRect albumRect(headerRect.left(), headerRect.top() + 13, titleAvailWidth, 25);
-    painter->setFont(albumFont);
-    painter->setPen(QColor(QStringLiteral("#f1f3f8")));
+    painter->setFont(style.albumFont);
+    painter->setPen(style.albumTitle);
     painter->drawText(albumRect,
                       Qt::AlignLeft | Qt::AlignVCenter,
-                      albumMetrics.elidedText(albumTitle, Qt::ElideRight, albumRect.width()));
+                      style.albumMetrics.elidedText(albumTitle, Qt::ElideRight, albumRect.width()));
 
     const int hairlineY = headerRect.bottom() + 4;
-    painter->setPen(QColor(QStringLiteral("#232833")));
+    painter->setPen(style.hairline);
     painter->drawLine(headerRect.left(), hairlineY, headerRect.right(), hairlineY);
 
     const QRect cover = coverRect(option.rect);
     painter->setPen(Qt::NoPen);
-    painter->setBrush(QColor(0, 0, 0, 68));
+    painter->setBrush(style.shadowStrong);
     painter->drawRoundedRect(QRectF(cover.adjusted(-1, 2, 1, 5)), kCoverRadius + 1, kCoverRadius + 1);
-    painter->setBrush(QColor(0, 0, 0, 42));
+    painter->setBrush(style.shadowSoft);
     painter->drawRoundedRect(QRectF(cover.adjusted(-3, 5, 3, 9)), kCoverRadius + 3, kCoverRadius + 3);
 
     QPainterPath clipPath;
@@ -286,24 +376,16 @@ void AlbumTrackDelegate::paint(QPainter *painter, const QStyleOptionViewItem &op
         painter->setRenderHint(QPainter::SmoothPixmapTransform, true);
         painter->drawPixmap(target, pixmap);
     } else {
-        painter->fillRect(cover, QColor(QStringLiteral("#1d2129")));
-        QFont noteFont = makeDisplayFont(30.0, QFont::Normal);
-        painter->setFont(noteFont);
-        painter->setPen(QColor(QStringLiteral("#3c4352")));
+        painter->fillRect(cover, style.coverPlaceholder);
+        painter->setFont(style.noteFont);
+        painter->setPen(style.noteGlyph);
         painter->drawText(cover, Qt::AlignCenter, QStringLiteral("\u266a"));
     }
     painter->restore();
 
     painter->setBrush(Qt::NoBrush);
-    painter->setPen(QColor(255, 255, 255, pixmap.isNull() ? 14 : 24));
+    painter->setPen(pixmap.isNull() ? style.coverBorderMuted : style.coverBorder);
     painter->drawRoundedRect(QRectF(cover).adjusted(0.5, 0.5, -0.5, -0.5), kCoverRadius, kCoverRadius);
-
-    const QFont trackFont = makeUiFont(9.5, QFont::Normal);
-    const QFont playingTrackFont = makeUiFont(9.5, QFont::DemiBold);
-    const QFont numberFont = makeMonoFont(8.25, QFont::Normal);
-    const QFont durationFont = makeMonoFont(8.5, QFont::Normal);
-    const QFontMetrics trackMetrics(trackFont);
-    const QFontMetrics playingMetrics(playingTrackFont);
 
     QHash<qint64, int> totalTrackOccurrences;
     for (const Track &track : album->tracks)
@@ -321,17 +403,17 @@ void AlbumTrackDelegate::paint(QPainter *painter, const QStyleOptionViewItem &op
 
         if (isPlaying) {
             painter->setPen(Qt::NoPen);
-            painter->setBrush(QColor(224, 108, 78, 28));
+            painter->setBrush(style.playingRow);
             painter->drawRoundedRect(row, 6.0, 6.0);
-            painter->setBrush(QColor(QStringLiteral("#e06c4e")));
+            painter->setBrush(style.accent);
             painter->drawRoundedRect(QRectF(row.left(), row.top() + 6, 2.5, row.height() - 12), 1.25, 1.25);
         } else if (isSelected) {
             painter->setPen(Qt::NoPen);
-            painter->setBrush(QColor(QStringLiteral("#242934")));
+            painter->setBrush(style.selectedRow);
             painter->drawRoundedRect(row, 6.0, 6.0);
         } else if (isHovered) {
             painter->setPen(Qt::NoPen);
-            painter->setBrush(QColor(QStringLiteral("#1d212a")));
+            painter->setBrush(style.hoveredRow);
             painter->drawRoundedRect(row, 6.0, 6.0);
         }
 
@@ -344,24 +426,23 @@ void AlbumTrackDelegate::paint(QPainter *painter, const QStyleOptionViewItem &op
                       << QPointF(rx, cy)
                       << QPointF(rx - 7.5, cy + 4.5);
             painter->setPen(Qt::NoPen);
-            painter->setBrush(QColor(QStringLiteral("#e06c4e")));
+            painter->setBrush(style.accent);
             painter->drawPolygon(playGlyph);
         } else {
-            painter->setFont(numberFont);
-            painter->setPen(QColor(isHovered ? QStringLiteral("#8e96a6") : QStringLiteral("#596070")));
+            painter->setFont(style.numberFont);
+            painter->setPen(isHovered ? style.numberHovered : style.numberNormal);
             const QString numText = track.trackNo
                 ? QStringLiteral("%1").arg(*track.trackNo, 2, 10, QLatin1Char('0'))
                 : QString();
             painter->drawText(numRect, Qt::AlignRight | Qt::AlignVCenter, numText);
         }
 
-        painter->setFont(isPlaying ? playingTrackFont : trackFont);
-        painter->setPen(QColor(isPlaying ? QStringLiteral("#ffffff")
-                                         : (isHovered || isSelected ? QStringLiteral("#eff2f7")
-                                                                    : QStringLiteral("#d5dae4"))));
+        painter->setFont(isPlaying ? style.playingTrackFont : style.trackFont);
+        painter->setPen(isPlaying ? style.playingTitle
+                                  : (isHovered || isSelected ? style.activeTitle : style.title));
         const QString rawTitle = track.title.isEmpty() ? track.fileName : track.title;
         const QRect title = titleRect(row);
-        const QFontMetrics &fm = isPlaying ? playingMetrics : trackMetrics;
+        const QFontMetrics &fm = isPlaying ? style.playingMetrics : style.trackMetrics;
         painter->drawText(
             title,
             Qt::AlignLeft | Qt::AlignVCenter,
@@ -372,17 +453,17 @@ void AlbumTrackDelegate::paint(QPainter *painter, const QStyleOptionViewItem &op
             const QPointF center(slot.center().x() + 0.5, slot.center().y() + 0.5);
             painter->setPen(Qt::NoPen);
             if (star < track.rating) {
-                painter->setBrush(QColor(QStringLiteral("#e06c4e")));
+                painter->setBrush(style.accent);
                 painter->drawPolygon(starPolygon(center, kStarSize / 2.0));
             } else {
-                painter->setBrush(QColor(isHovered ? QStringLiteral("#5d687d") : QStringLiteral("#434c5f")));
+                painter->setBrush(isHovered ? style.starHovered : style.starNormal);
                 painter->drawEllipse(center, 1.9, 1.9);
             }
         }
 
-        painter->setFont(durationFont);
-        painter->setPen(QColor(isPlaying ? QStringLiteral("#e06c4e")
-                                         : (isHovered ? QStringLiteral("#b4bccb") : QStringLiteral("#7b8396"))));
+        painter->setFont(style.durationFont);
+        painter->setPen(isPlaying ? style.accent
+                                  : (isHovered ? style.durationHovered : style.durationNormal));
         painter->drawText(
             durationRect(row),
             Qt::AlignRight | Qt::AlignVCenter,

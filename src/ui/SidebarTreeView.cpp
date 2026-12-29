@@ -1,7 +1,8 @@
 #include "ui/SidebarTreeView.h"
 
-#include <QCursor>
+#include <QEvent>
 #include <QFontMetrics>
+#include <QMouseEvent>
 #include <QPainter>
 #include <QPen>
 #include <QPolygonF>
@@ -13,6 +14,56 @@ namespace {
 
 constexpr int kSidebarEdgePad = 10;
 constexpr qreal kChevronRightMargin = 8.0;
+
+struct SidebarRowVisual
+{
+    QRect background;
+    QRectF pill;
+};
+
+int sidebarRowTopGap(const QModelIndex &index)
+{
+    const bool isSection = !index.parent().isValid();
+    return (isSection && index.row() > 0) ? 10 : 0;
+}
+
+SidebarRowVisual sidebarRowVisual(const QRect &rowRect, int viewportWidth)
+{
+    const int fullLeft = kSidebarEdgePad;
+    const int fullRight = viewportWidth - kSidebarEdgePad;
+    const QRect background(fullLeft,
+                           rowRect.top() + 1,
+                           std::max(0, fullRight - fullLeft),
+                           rowRect.height() - 2);
+    const QRectF pill(fullLeft,
+                      background.top() + 5,
+                      3.0,
+                      std::max(4, background.height() - 10));
+    return {background, pill};
+}
+
+void drawSidebarRowBackground(QPainter *painter,
+                              const QRect &rowRect,
+                              int viewportWidth,
+                              bool isSelected,
+                              bool isHovered)
+{
+    if (!isSelected && !isHovered)
+        return;
+
+    const SidebarRowVisual visual = sidebarRowVisual(rowRect, viewportWidth);
+    painter->save();
+    painter->setRenderHint(QPainter::Antialiasing, true);
+    painter->setPen(Qt::NoPen);
+    painter->setBrush(QColor(isSelected ? QStringLiteral("#20252f")
+                                        : QStringLiteral("#1a1e26")));
+    painter->drawRoundedRect(visual.background, 6.0, 6.0);
+    if (isSelected) {
+        painter->setBrush(QColor(QStringLiteral("#e06c4e")));
+        painter->drawRoundedRect(visual.pill, 1.5, 1.5);
+    }
+    painter->restore();
+}
 
 class SidebarItemDelegate final : public QStyledItemDelegate
 {
@@ -26,33 +77,23 @@ public:
         if (!painter || !index.isValid())
             return;
 
+        const auto *view = qobject_cast<const SidebarTreeView *>(option.widget);
         const bool isSection = !index.parent().isValid();
         const bool isSelected = option.state & QStyle::State_Selected;
-        const bool isHovered = option.state & QStyle::State_MouseOver;
+        const bool isHovered = view ? view->isIndexHovered(index)
+                                    : (option.state & QStyle::State_MouseOver);
 
         painter->save();
         painter->setRenderHint(QPainter::Antialiasing, true);
 
-        const int topGap = (isSection && index.row() > 0) ? 10 : 0;
-        const QRect rowRect = option.rect.adjusted(0, topGap, 0, 0);
+        const QRect rowRect = option.rect.adjusted(0, sidebarRowTopGap(index), 0, 0);
 
-        if (const auto *view = qobject_cast<const QTreeView *>(option.widget)) {
-            const int fullLeft = kSidebarEdgePad;
-            const int fullRight = view->viewport()->width() - kSidebarEdgePad;
-            const QRect bgRect(fullLeft, rowRect.top() + 1, std::max(0, fullRight - fullLeft), rowRect.height() - 2);
-            if (isSelected) {
-                painter->setPen(Qt::NoPen);
-                painter->setBrush(QColor(QStringLiteral("#20252f")));
-                painter->drawRoundedRect(bgRect, 6.0, 6.0);
-
-                const QRectF pill(fullLeft, bgRect.top() + 5, 3.0, std::max(4, bgRect.height() - 10));
-                painter->setBrush(QColor(QStringLiteral("#e06c4e")));
-                painter->drawRoundedRect(pill, 1.5, 1.5);
-            } else if (isHovered) {
-                painter->setPen(Qt::NoPen);
-                painter->setBrush(QColor(QStringLiteral("#1a1e26")));
-                painter->drawRoundedRect(bgRect, 6.0, 6.0);
-            }
+        if (view) {
+            drawSidebarRowBackground(painter,
+                                     rowRect,
+                                     view->viewport()->width(),
+                                     isSelected,
+                                     isHovered);
         }
 
         const QString text = index.data(Qt::DisplayRole).toString();
@@ -85,8 +126,7 @@ public:
         Q_UNUSED(option);
         const bool isSection = !index.parent().isValid();
         const int baseHeight = isSection ? 26 : 27;
-        const int topGap = (isSection && index.row() > 0) ? 10 : 0;
-        return QSize(160, baseHeight + topGap);
+        return QSize(160, baseHeight + sidebarRowTopGap(index));
     }
 };
 
@@ -99,36 +139,43 @@ SidebarTreeView::SidebarTreeView(QWidget *parent)
     setItemDelegate(new SidebarItemDelegate(this));
 }
 
+bool SidebarTreeView::isIndexHovered(const QModelIndex &index) const
+{
+    return index.isValid() && m_hoveredIndex.isValid() && m_hoveredIndex == index;
+}
+
+bool SidebarTreeView::viewportEvent(QEvent *event)
+{
+    if (event) {
+        if (event->type() == QEvent::MouseMove) {
+            const auto *mouse = static_cast<QMouseEvent *>(event);
+            updateHoveredIndex(mouse->position().toPoint());
+        } else if (event->type() == QEvent::Leave) {
+            updateHoveredIndex(QPoint(-1, -1));
+        }
+    }
+    return QTreeView::viewportEvent(event);
+}
+
+void SidebarTreeView::updateHoveredIndex(const QPoint &pos)
+{
+    const QModelIndex index = (pos.x() >= 0 && pos.y() >= 0) ? indexAt(pos) : QModelIndex();
+    if (index == m_hoveredIndex)
+        return;
+    m_hoveredIndex = index;
+    if (viewport())
+        viewport()->update();
+}
+
 void SidebarTreeView::drawBranches(QPainter *painter, const QRect &rect, const QModelIndex &index) const
 {
     if (!painter || !model() || !index.isValid() || index.column() != 0)
         return;
 
-    const bool isSection = !index.parent().isValid();
-    const int topGap = (isSection && index.row() > 0) ? 10 : 0;
-    const QRect rowRect = rect.adjusted(0, topGap, 0, 0);
-
+    const QRect rowRect = rect.adjusted(0, sidebarRowTopGap(index), 0, 0);
     const bool isSelected = selectionModel() && selectionModel()->isSelected(index);
-    const bool isHovered = !isSelected && viewport()->underMouse()
-        && indexAt(viewport()->mapFromGlobal(QCursor::pos())) == index;
-    if (isSelected || isHovered) {
-        painter->save();
-        painter->setRenderHint(QPainter::Antialiasing, true);
-        const int fullLeft = kSidebarEdgePad;
-        const int fullRight = viewport()->width() - kSidebarEdgePad;
-        const QRect bgRect(fullLeft, rowRect.top() + 1, std::max(0, fullRight - fullLeft), rowRect.height() - 2);
-        painter->setPen(Qt::NoPen);
-        painter->setBrush(QColor(isSelected ? QStringLiteral("#20252f")
-                                            : QStringLiteral("#1a1e26")));
-        painter->drawRoundedRect(bgRect, 6.0, 6.0);
-
-        if (isSelected) {
-            const QRectF pill(fullLeft, bgRect.top() + 5, 3.0, std::max(4, bgRect.height() - 10));
-            painter->setBrush(QColor(QStringLiteral("#e06c4e")));
-            painter->drawRoundedRect(pill, 1.5, 1.5);
-        }
-        painter->restore();
-    }
+    const bool isHovered = isIndexHovered(index);
+    drawSidebarRowBackground(painter, rowRect, viewport()->width(), isSelected, isHovered);
 
     if (!model()->hasChildren(index))
         return;

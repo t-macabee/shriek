@@ -449,22 +449,17 @@ QToolTip {
 
 namespace Theme {
 
-void apply(QWidget *window)
+void apply()
 {
+    if (!qApp)
+        return;
+
     QFont baseFont;
     baseFont.setFamilies({QStringLiteral("Inter"), QStringLiteral("Noto Sans"), QStringLiteral("Sans Serif")});
     baseFont.setPointSizeF(9.5);
     baseFont.setHintingPreference(QFont::PreferNoHinting);
-
-    if (qApp) {
-        qApp->setFont(baseFont);
-        qApp->setStyleSheet(QString::fromLatin1(kStyleSheet));
-        return;
-    }
-    if (window) {
-        window->setFont(baseFont);
-        window->setStyleSheet(QString::fromLatin1(kStyleSheet));
-    }
+    qApp->setFont(baseFont);
+    qApp->setStyleSheet(QString::fromLatin1(kStyleSheet));
 }
 
 }

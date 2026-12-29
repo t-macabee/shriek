@@ -6,10 +6,20 @@ on:
 
 jobs:
   build:
-    name: Build, test, and validate
+    name: Build, test, and validate (${{ matrix.compiler }})
     runs-on: ubuntu-latest
     container:
       image: fedora:latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - compiler: gcc
+            cxx: g++
+            compiler_package: gcc-c++
+          - compiler: clang
+            cxx: clang++
+            compiler_package: clang
 
     steps:
       - name: Install checkout prerequisites
@@ -23,7 +33,7 @@ jobs:
           dnf install -y --setopt=install_weak_deps=False
           cmake
           ninja-build
-          gcc-c++
+          ${{ matrix.compiler_package }}
           pkgconf-pkg-config
           qt6-qtbase-devel
           mpv-devel
@@ -33,7 +43,12 @@ jobs:
           appstream
 
       - name: Configure
-        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DSHRIEK_BUILD_TESTS=ON
+        run: >
+          cmake -S . -B build -G Ninja
+          -DCMAKE_BUILD_TYPE=Release
+          -DSHRIEK_BUILD_TESTS=ON
+          -DCMAKE_CXX_COMPILER=${{ matrix.cxx }}
+          -DCMAKE_CXX_FLAGS="-Werror"
 
       - name: Build
         run: cmake --build build -j

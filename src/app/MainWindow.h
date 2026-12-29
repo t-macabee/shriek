@@ -56,7 +56,6 @@ private:
     void openFileDialog();
     void addLibraryFolderPath(const QString &folderPath, bool confirm);
     void showAbout();
-    void loadFile(const QString &filePath, qint64 trackId = -1);
     void playTrack(const Track &track);
     void updateActiveTrackUi(const Track &track);
     void syncNextQueuedFile();

@@ -346,6 +346,7 @@ QPixmap CoverCache::lookupOrRequest(const QString &dirPath, const QString &sampl
 void CoverCache::clear()
 {
     m_generation.fetch_add(1);
+    m_artSeq.fetch_add(1);
     m_cache.clear();
     m_pending.clear();
     m_missing.clear();
