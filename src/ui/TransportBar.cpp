@@ -1,6 +1,7 @@
 #include "ui/TransportBar.h"
 #include "library/Track.h"
 
+#include <QFont>
 #include <QHBoxLayout>
 #include <QIcon>
 #include <QLabel>
@@ -88,7 +89,8 @@ enum class IconKind {
     Muted
 };
 
-QIcon makeTransportIcon(IconKind kind, int logicalSize, bool active = true)
+QIcon makeTransportIcon(IconKind kind, int logicalSize, bool active = true,
+                        bool repeatOne = false)
 {
     const int scale = 2;
     QPixmap pixmap(logicalSize * scale, logicalSize * scale);
@@ -214,6 +216,20 @@ QIcon makeTransportIcon(IconKind kind, int logicalSize, bool active = true)
         }
     }
 
+    if (kind == IconKind::Repeat && repeatOne) {
+        const QRectF badgeRect(s * 0.57, s * 0.57, s * 0.40, s * 0.40);
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(color);
+        painter.drawRoundedRect(badgeRect, s * 0.12, s * 0.12);
+
+        QFont badgeFont = painter.font();
+        badgeFont.setPixelSize(std::max(6, qRound(s * 0.30)));
+        badgeFont.setBold(true);
+        painter.setFont(badgeFont);
+        painter.setPen(QColor(QStringLiteral("#0d0f12")));
+        painter.drawText(badgeRect, Qt::AlignCenter, QStringLiteral("1"));
+    }
+
     painter.end();
     return QIcon(pixmap);
 }
@@ -252,9 +268,7 @@ TransportBar::TransportBar(AudioPlayer *player, QWidget *parent)
     m_repeatButton->setCheckable(true);
     m_repeatButton->setFixedSize(28, 28);
     m_repeatButton->setIconSize(QSize(16, 16));
-    m_repeatButton->setIcon(makeTransportIcon(IconKind::Repeat, 16, false));
-    m_repeatButton->setToolTip(tr("Repeat"));
-    m_repeatButton->setAccessibleName(tr("Repeat"));
+    updateRepeatButton();
 
     m_prevButton = new QPushButton(this);
     m_prevButton->setFixedSize(30, 30);
@@ -343,9 +357,21 @@ TransportBar::TransportBar(AudioPlayer *player, QWidget *parent)
         m_shuffleButton->setIcon(makeTransportIcon(IconKind::Shuffle, 16, checked));
         emit shuffleToggled(checked);
     });
-    connect(m_repeatButton, &QPushButton::toggled, this, [this](bool checked) {
-        m_repeatButton->setIcon(makeTransportIcon(IconKind::Repeat, 16, checked));
-        emit repeatToggled(checked);
+    connect(m_repeatButton, &QPushButton::clicked, this, [this]() {
+        PlaybackQueue::RepeatMode nextMode = PlaybackQueue::RepeatMode::Off;
+        switch (m_repeatMode) {
+        case PlaybackQueue::RepeatMode::Off:
+            nextMode = PlaybackQueue::RepeatMode::All;
+            break;
+        case PlaybackQueue::RepeatMode::All:
+            nextMode = PlaybackQueue::RepeatMode::One;
+            break;
+        case PlaybackQueue::RepeatMode::One:
+            nextMode = PlaybackQueue::RepeatMode::Off;
+            break;
+        }
+        setRepeatMode(nextMode);
+        emit repeatModeChanged(nextMode);
     });
     connect(m_playPauseButton, &QPushButton::clicked, this, [this]() {
         if (m_player)
@@ -440,11 +466,33 @@ void TransportBar::setShuffleChecked(bool enabled)
     m_shuffleButton->setIcon(makeTransportIcon(IconKind::Shuffle, 16, enabled));
 }
 
-void TransportBar::setRepeatChecked(bool enabled)
+void TransportBar::setRepeatMode(PlaybackQueue::RepeatMode mode)
 {
-    const QSignalBlocker blocker(m_repeatButton);
-    m_repeatButton->setChecked(enabled);
-    m_repeatButton->setIcon(makeTransportIcon(IconKind::Repeat, 16, enabled));
+    m_repeatMode = mode;
+    updateRepeatButton();
+}
+
+void TransportBar::updateRepeatButton()
+{
+    const bool active = m_repeatMode != PlaybackQueue::RepeatMode::Off;
+    const bool repeatOne = m_repeatMode == PlaybackQueue::RepeatMode::One;
+    m_repeatButton->setChecked(active);
+    m_repeatButton->setIcon(makeTransportIcon(IconKind::Repeat, 16, active, repeatOne));
+
+    QString modeLabel;
+    switch (m_repeatMode) {
+    case PlaybackQueue::RepeatMode::Off:
+        modeLabel = tr("Off");
+        break;
+    case PlaybackQueue::RepeatMode::All:
+        modeLabel = tr("All");
+        break;
+    case PlaybackQueue::RepeatMode::One:
+        modeLabel = tr("One");
+        break;
+    }
+    m_repeatButton->setToolTip(tr("Repeat: %1").arg(modeLabel));
+    m_repeatButton->setAccessibleName(m_repeatButton->toolTip());
 }
 
 void TransportBar::setEqualizerActive(bool active)

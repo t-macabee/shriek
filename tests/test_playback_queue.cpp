@@ -42,6 +42,7 @@ private slots:
     void emptyQueueBehavior();
     void linearNextAndPrevious();
     void repeatWrapAround();
+    void repeatOneRepeatsAutomaticallyAndSkipsManually();
     void shuffleVisitsEveryItemOncePerCycle();
     void pruneMissingActiveTrackClearsQueue();
     void pruneMissingRemapsIndicesAndShuffleOrder();
@@ -163,6 +164,52 @@ void PlaybackQueueTest::repeatWrapAround()
     QVERIFY(!queue.peekNext().has_value());
     QVERIFY(!queue.advanceNext().has_value());
     QCOMPARE(queue.currentTrack()->id, 3);
+}
+
+void PlaybackQueueTest::repeatOneRepeatsAutomaticallyAndSkipsManually()
+{
+    PlaybackQueue queue;
+    queue.setQueue(makeTracks(3), 1);
+    queue.setRepeatMode(PlaybackQueue::RepeatMode::One);
+    QVERIFY(queue.isRepeat());
+    QCOMPARE(queue.repeatMode(), PlaybackQueue::RepeatMode::One);
+
+    QVERIFY(queue.peekNext().has_value());
+    QCOMPARE(queue.peekNext()->id, 2);
+    QVERIFY(queue.advanceNext().has_value());
+    QCOMPARE(queue.currentTrack()->id, 2);
+    QCOMPARE(queue.currentIndex(), 1);
+
+    QVERIFY(queue.peekNext(true).has_value());
+    QCOMPARE(queue.peekNext(true)->id, 3);
+    QVERIFY(queue.advanceNext(true).has_value());
+    QCOMPARE(queue.currentTrack()->id, 3);
+    QCOMPARE(queue.currentIndex(), 2);
+
+    QVERIFY(!queue.peekNext(true).has_value());
+    QVERIFY(!queue.advanceNext(true).has_value());
+    QCOMPARE(queue.currentTrack()->id, 3);
+
+    queue.setRepeatMode(PlaybackQueue::RepeatMode::All);
+    QVERIFY(queue.peekNext(true).has_value());
+    QCOMPARE(queue.peekNext(true)->id, 1);
+    QVERIFY(queue.advanceNext(true).has_value());
+    QCOMPARE(queue.currentTrack()->id, 1);
+
+    queue.setRepeatMode(PlaybackQueue::RepeatMode::One);
+    QVERIFY(queue.stepPrevious().has_value());
+    QCOMPARE(queue.currentTrack()->id, 1);
+    QCOMPARE(queue.currentIndex(), 0);
+
+    PlaybackQueue shuffled;
+    shuffled.setQueue(makeTracks(4), 1);
+    shuffled.setShuffle(true);
+    shuffled.setRepeatMode(PlaybackQueue::RepeatMode::One);
+    QVERIFY(shuffled.advanceNext().has_value());
+    QCOMPARE(shuffled.currentTrack()->id, 2);
+    const std::optional<Track> manualNext = shuffled.advanceNext(true);
+    QVERIFY(manualNext.has_value());
+    QVERIFY(manualNext->id != 2);
 }
 
 void PlaybackQueueTest::shuffleVisitsEveryItemOncePerCycle()

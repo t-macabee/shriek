@@ -1,6 +1,7 @@
 #include "app/MainWindow.h"
 
 #include <QAbstractButton>
+#include <QAbstractItemModel>
 #include <QAbstractSpinBox>
 #include <QAction>
 #include <QActionGroup>
@@ -15,6 +16,7 @@
 #include <QFile>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QFont>
 #include <QFrame>
 #include <QHBoxLayout>
 #include <QIcon>
@@ -27,6 +29,7 @@
 #include <QMenu>
 #include <QMessageBox>
 #include <QMimeData>
+#include <QPaintEvent>
 #include <QPainter>
 #include <QPen>
 #include <QPlainTextEdit>
@@ -70,6 +73,45 @@
 #include "ui/TransportBar.h"
 
 namespace {
+
+class EmptyHintListView final : public QListView
+{
+public:
+    using QListView::QListView;
+
+    void setEmptyHint(const QString &hint)
+    {
+        if (m_emptyHint == hint)
+            return;
+        m_emptyHint = hint;
+        viewport()->update();
+    }
+
+protected:
+    void paintEvent(QPaintEvent *event) override
+    {
+        QListView::paintEvent(event);
+        const QAbstractItemModel *viewModel = model();
+        if (m_emptyHint.isEmpty() || (viewModel && viewModel->rowCount() > 0))
+            return;
+
+        QPainter painter(viewport());
+        QFont font = painter.font();
+        font.setPointSizeF(10.0);
+        painter.setFont(font);
+        painter.setPen(QColor(QStringLiteral("#6e7688")));
+        painter.drawText(viewport()->rect().adjusted(24, 24, -24, -24),
+                         Qt::AlignCenter, m_emptyHint);
+    }
+
+private:
+    QString m_emptyHint;
+};
+
+void setViewEmptyHint(QListView *view, const QString &hint)
+{
+    static_cast<EmptyHintListView *>(view)->setEmptyHint(hint);
+}
 
 QIcon makeSearchIcon(int logicalSize = 14)
 {
@@ -415,7 +457,7 @@ MainWindow::MainWindow(QWidget *parent)
 
     m_viewStack = new QStackedWidget(m_splitter);
 
-    m_tracksView = new QListView(m_viewStack);
+    m_tracksView = new EmptyHintListView(m_viewStack);
     m_tracksView->setObjectName(QStringLiteral("trackListView"));
     m_tracksView->setModel(m_trackModel);
     m_tracksView->setItemDelegate(m_trackDelegate);
@@ -429,7 +471,7 @@ MainWindow::MainWindow(QWidget *parent)
     m_tracksView->setContextMenuPolicy(Qt::CustomContextMenu);
     m_tracksView->viewport()->installEventFilter(this);
 
-    m_playlistView = new QListView(m_viewStack);
+    m_playlistView = new EmptyHintListView(m_viewStack);
     m_playlistView->setObjectName(QStringLiteral("playlistView"));
     m_playlistView->setModel(m_playlistModel);
     m_playlistView->setSelectionMode(QAbstractItemView::SingleSelection);
@@ -442,6 +484,9 @@ MainWindow::MainWindow(QWidget *parent)
     m_playlistView->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     m_playlistView->setFrameShape(QFrame::NoFrame);
     m_playlistView->setContextMenuPolicy(Qt::CustomContextMenu);
+    setViewEmptyHint(m_tracksView,
+                     tr("Use Menu \u2192 Add Folder... or drag a folder here to add music"));
+    setViewEmptyHint(m_playlistView, tr("This playlist is empty"));
 
     m_viewStack->addWidget(m_tracksView);
     m_viewStack->addWidget(m_playlistView);
@@ -466,7 +511,7 @@ MainWindow::MainWindow(QWidget *parent)
     connect(m_mpris, &MprisService::playPauseRequested, m_player, &AudioPlayer::togglePlayPause);
     connect(m_mpris, &MprisService::stopRequested, m_player, &AudioPlayer::stop);
     connect(m_mpris, &MprisService::nextRequested, this, [this]() {
-        if (auto next = m_queue.advanceNext())
+        if (auto next = m_queue.advanceNext(true))
             playTrack(*next);
     });
     connect(m_mpris, &MprisService::previousRequested, this, [this]() {
@@ -498,7 +543,7 @@ MainWindow::MainWindow(QWidget *parent)
             repeatMode = PlaybackQueue::RepeatMode::One;
         else if (status == QStringLiteral("Playlist"))
             repeatMode = PlaybackQueue::RepeatMode::All;
-        m_transportBar->setRepeatChecked(repeatMode != PlaybackQueue::RepeatMode::Off);
+        m_transportBar->setRepeatMode(repeatMode);
         m_queue.setRepeatMode(repeatMode);
         m_settings.setRepeatMode(repeatMode);
         syncNextQueuedFile();
@@ -763,7 +808,7 @@ MainWindow::MainWindow(QWidget *parent)
     });
 
     connect(m_transportBar, &TransportBar::nextClicked, this, [this]() {
-        if (auto next = m_queue.advanceNext())
+        if (auto next = m_queue.advanceNext(true))
             playTrack(*next);
     });
     connect(m_transportBar, &TransportBar::previousClicked, this, [this]() {
@@ -780,15 +825,14 @@ MainWindow::MainWindow(QWidget *parent)
         m_mpris->setShuffle(enabled);
         updateMprisCapabilities();
     });
-    connect(m_transportBar, &TransportBar::repeatToggled, this, [this](bool enabled) {
-        const PlaybackQueue::RepeatMode repeatMode =
-            enabled ? PlaybackQueue::RepeatMode::All : PlaybackQueue::RepeatMode::Off;
-        m_queue.setRepeatMode(repeatMode);
-        m_settings.setRepeatMode(repeatMode);
-        syncNextQueuedFile();
-        m_mpris->setLoopStatus(loopStatusForRepeatMode(repeatMode));
-        updateMprisCapabilities();
-    });
+    connect(m_transportBar, &TransportBar::repeatModeChanged, this,
+            [this](PlaybackQueue::RepeatMode repeatMode) {
+                m_queue.setRepeatMode(repeatMode);
+                m_settings.setRepeatMode(repeatMode);
+                syncNextQueuedFile();
+                m_mpris->setLoopStatus(loopStatusForRepeatMode(repeatMode));
+                updateMprisCapabilities();
+            });
     connect(m_transportBar, &TransportBar::equalizerClicked, this, [this]() {
         EqualizerDialog dialog(m_settings.isEqualizerEnabled(),
                                m_settings.equalizerPreampDb(),
@@ -858,7 +902,7 @@ MainWindow::MainWindow(QWidget *parent)
     m_queue.setShuffle(m_settings.isShuffle());
     m_queue.setRepeatMode(savedRepeatMode);
     m_transportBar->setShuffleChecked(m_settings.isShuffle());
-    m_transportBar->setRepeatChecked(savedRepeatMode != PlaybackQueue::RepeatMode::Off);
+    m_transportBar->setRepeatMode(savedRepeatMode);
     connect(m_player, &AudioPlayer::volumeChanged, this, [this](int volume) {
         m_settings.setVolume(volume);
         m_mpris->setVolume(volume);
@@ -1094,6 +1138,7 @@ void MainWindow::applyCurrentView()
         }
         m_viewStack->setCurrentWidget(m_tracksView);
         m_trackModel->setTracks(filtered);
+        setViewEmptyHint(m_tracksView, tr("No tracks match your search"));
         m_statsLabel->setText(formatStats(m_trackModel->stats()));
         return;
     }
@@ -1106,6 +1151,7 @@ void MainWindow::applyCurrentView()
         m_playlistModel->setPlayingTrackId(m_trackDelegate->playingTrackId(),
                                            m_trackDelegate->playingTrackOccurrence());
         m_viewStack->setCurrentWidget(m_playlistView);
+        setViewEmptyHint(m_playlistView, tr("This playlist is empty"));
         m_statsLabel->setText(formatStats(m_playlistModel->stats()));
         return;
     }
@@ -1158,6 +1204,15 @@ void MainWindow::applyCurrentView()
 
     m_viewStack->setCurrentWidget(m_tracksView);
     m_trackModel->setTracks(filtered);
+    QString emptyHint = tr("No tracks in this view");
+    if (selection.kind == LibraryTreeModel::NodeKind::NowPlaying) {
+        emptyHint = tr("Nothing queued in Now Playing \u2014 double-click a track to play");
+    } else if (m_allTracks.isEmpty() && m_settings.libraryFolders().isEmpty()) {
+        emptyHint = tr("Use Menu \u2192 Add Folder... or drag a folder here to add music");
+    } else if (m_allTracks.isEmpty()) {
+        emptyHint = tr("No music found \u2014 use Menu \u2192 Rescan Library");
+    }
+    setViewEmptyHint(m_tracksView, emptyHint);
     m_statsLabel->setText(formatStats(m_trackModel->stats()));
 }
 
@@ -1697,7 +1752,7 @@ void MainWindow::updateMprisCapabilities()
     const std::optional<Track> current = m_queue.currentTrack();
     const bool hasDuration = m_player->durationSeconds() > 0.0
         || (current && current->durationSec > 0);
-    const bool canGoNext = m_queue.peekNext().has_value();
+    const bool canGoNext = m_queue.peekNext(true).has_value();
     const bool canGoPrevious = m_queue.currentIndex() > 0
         || (m_queue.isRepeat() && !m_queue.tracks().isEmpty());
     const bool canPause = hasFile

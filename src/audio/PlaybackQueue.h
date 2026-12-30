@@ -32,13 +32,13 @@ public:
 
     bool jumpToIndex(int trackIndex);
     bool pruneMissingTracks(const QSet<qint64> &validTrackIds);
-    std::optional<Track> peekNext() const;
-    std::optional<Track> advanceNext();
+    std::optional<Track> peekNext(bool manualSkip = false) const;
+    std::optional<Track> advanceNext(bool manualSkip = false);
     std::optional<Track> stepPrevious();
 
 private:
     void rebuildShuffleOrder(int anchorIndex);
-    std::optional<int> nextIndex() const;
+    std::optional<int> nextIndex(bool manualSkip) const;
     std::optional<int> previousIndex() const;
 
     QVector<Track> m_tracks;

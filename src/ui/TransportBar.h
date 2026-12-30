@@ -3,6 +3,7 @@
 #include <QWidget>
 
 #include "audio/AudioPlayer.h"
+#include "audio/PlaybackQueue.h"
 
 class QLabel;
 class QPushButton;
@@ -16,20 +17,21 @@ public:
     explicit TransportBar(AudioPlayer *player, QWidget *parent = nullptr);
 
     void setShuffleChecked(bool enabled);
-    void setRepeatChecked(bool enabled);
+    void setRepeatMode(PlaybackQueue::RepeatMode mode);
     void setEqualizerActive(bool active);
 
 signals:
     void previousClicked();
     void nextClicked();
     void shuffleToggled(bool enabled);
-    void repeatToggled(bool enabled);
+    void repeatModeChanged(PlaybackQueue::RepeatMode mode);
     void equalizerClicked();
 
 private:
     QString formatTime(double seconds) const;
     void updateTimeLabel(double position);
     void updatePlayPauseButton(AudioPlayer::PlaybackState state);
+    void updateRepeatButton();
 
     AudioPlayer *m_player = nullptr;
     QSlider *m_seekSlider = nullptr;
@@ -46,4 +48,5 @@ private:
     double m_duration = 0.0;
     double m_position = 0.0;
     bool m_userSeeking = false;
+    PlaybackQueue::RepeatMode m_repeatMode = PlaybackQueue::RepeatMode::Off;
 };

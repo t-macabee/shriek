@@ -157,12 +157,12 @@ void PlaybackQueue::rebuildShuffleOrder(int anchorIndex)
     m_shufflePos = 0;
 }
 
-std::optional<int> PlaybackQueue::nextIndex() const
+std::optional<int> PlaybackQueue::nextIndex(bool manualSkip) const
 {
     if (m_tracks.isEmpty() || m_currentIndex < 0)
         return std::nullopt;
 
-    if (m_repeatMode == RepeatMode::One)
+    if (!manualSkip && m_repeatMode == RepeatMode::One)
         return m_currentIndex;
 
     if (m_shuffle) {
@@ -192,29 +192,29 @@ std::optional<int> PlaybackQueue::previousIndex() const
             return std::nullopt;
         if (m_shufflePos > 0)
             return m_shuffleOrder.at(m_shufflePos - 1);
-        if (m_repeatMode != RepeatMode::Off)
+        if (m_repeatMode == RepeatMode::All)
             return m_shuffleOrder.last();
         return m_shuffleOrder.first();
     }
 
     if (m_currentIndex > 0)
         return m_currentIndex - 1;
-    if (m_repeatMode != RepeatMode::Off)
+    if (m_repeatMode == RepeatMode::All)
         return m_tracks.size() - 1;
     return 0;
 }
 
-std::optional<Track> PlaybackQueue::peekNext() const
+std::optional<Track> PlaybackQueue::peekNext(bool manualSkip) const
 {
-    const std::optional<int> index = nextIndex();
+    const std::optional<int> index = nextIndex(manualSkip);
     if (!index)
         return std::nullopt;
     return m_tracks.at(*index);
 }
 
-std::optional<Track> PlaybackQueue::advanceNext()
+std::optional<Track> PlaybackQueue::advanceNext(bool manualSkip)
 {
-    const std::optional<int> index = nextIndex();
+    const std::optional<int> index = nextIndex(manualSkip);
     if (!index)
         return std::nullopt;
 
