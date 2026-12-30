@@ -6,11 +6,11 @@ Shriek is a lean, native Linux desktop music player written in C++20 and Qt 6 Wi
 
 ## Features
 
-- **Playback (`libmpv`):** Seek, pause/resume, stop, volume and mute, PipeWire/default audio output (identified as `Shriek`), gapless next-track advance, the `NOW PLAYING` queue, shuffle, and repeat (including persisted `Track` repeat via MPRIS2).
+- **Playback (`libmpv`):** Seek, pause/resume, stop, volume and mute, PipeWire/default audio output (identified as `Shriek`), gapless next-track advance, the `NOW PLAYING` queue, shuffle, a 3-state repeat toggle (`Off`, `All`, `One`), and an elided `Artist - Title` Now Playing readout in the transport bar.
 - **10-band equalizer:** `31.5 Hz`–`16 kHz` with a preamp, live response curve, and center-zero faders (double-click a fader to reset it to `0.0 dB`). Settings persist, and the equalizer is applied with a `libmpv` `lavfi` filter.
 - **SQLite library:** Single database with incremental background TagLib scanning that skips hidden folders, follows symlinks with cycle detection, and removes missing files from both the library and `NOW PLAYING` on rescan. Manage sources with `Add Folder...`, `Manage Folders...`, and `Rescan Library`.
-- **Album-grouped view:** Async cover art lookup (`*front*`/`*cover*`, embedded tag art across the album's tracks, `folder.*`, then first `.jpg`/`.jpeg`/`.png`, or `.webp` when supported by Qt, image in the folder).
-- **Navigation and search:** Expandable sidebar with `NOW PLAYING`, `ARTISTS`, `GENRES` (splitting slash-separated tags), `FOLDERS`, and `PLAYLISTS`, plus debounced live search with `All`, `Artist`, `Album`, and `Track` scopes. Selecting a sidebar node clears any active search.
+- **Album-grouped view:** Centered `1100 px` layout with async cover art lookup (`*front*`/`*cover*`, embedded tag art across the album's tracks, `folder.*`, then first `.jpg`/`.jpeg`/`.png`, or `.webp` when supported by Qt, image in the folder) and empty-view hints when a library or playlist is empty.
+- **Navigation and search:** Expandable sidebar with `NOW PLAYING`, `ARTISTS`, `GENRES` (splitting slash-separated tags), `FOLDERS`, and `PLAYLISTS`, plus a centered, debounced live search bar with `All`, `Artist`, `Album`, and `Track` scopes. Selecting a sidebar node clears any active search.
 - **Playlists:** Create, rename, delete, add or remove tracks, and drag to reorder.
 - **Desktop integration:** MPRIS2 over D-Bus (media keys, lock screen artwork, panel widgets), single-instance launch, `Open With` support, drag-and-drop for files and folders, custom icon, `.desktop` entry, and AppStream MetaInfo.
 - **Supported audio extensions:** `mp3`, `flac`, `fla`, `ogg`, `oga`, `opus`, `m4a`, `m4b`, `m4r`, `aac`, `mp4`, `wav`, `aif`, `aiff`, `wv`, `ape`, `mpc`, `tta`, `wma`, `asf`, and `spx`.

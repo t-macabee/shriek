@@ -2,6 +2,23 @@
 
 All notable changes to Shriek are documented in this file.
 
+## [Unreleased]
+
+### Added
+- **3-state repeat mode:** Replaced the 2-state repeat toggle with an `Off` / `All` / `One` button (with a `1` badge for single-track repeat) synced with MPRIS2 and persisted in settings.
+- **Transport bar Now Playing readout:** Added an elided `Artist - Title` label beside the time display in the bottom transport bar (hidden when stopped).
+- **Empty-view hints and multi-file open:** Added centered hints for empty library and playlist views, and enabled selecting multiple files in `Open Files...`.
+
+### Changed
+- **Top bar and transport bar alignment:** Centered the `340×30` search pill in the top bar (while keeping the stats label unclipped down to `760 px`), centered the Play button in the bottom transport bar with equal-stretch side containers, and adjusted the time label minimum width to `124 px`.
+- **Sidebar polish:** Moved root section chevrons inside the selection pill (`10 px` left viewport padding, `18 px` indentation), cleared default branch selection highlights, and raised unselected section header contrast (`#8891a4`).
+- **Idle seek and volume styling:** Hid the disabled seek knob and muted the disabled seek sub-page when stopped, and styled the volume slider in neutral slate (`#8e96a6`) at rest with ember hover.
+- **Cleanup:** Removed dead legacy repeat APIs and duplicate TagLib tag-reading logic, and refreshed `docs/main-window.png`.
+
+### Fixed
+- **Playback, MPRIS2, and scanner:** Fixed repeat-one replay tracking, MPRIS navigation/seeking/artwork updates, scanner state handling, and queued rescans after folder drops.
+- **IPC, sidebar, and playlists:** Fixed an IPC socket lifetime race, hardened sidebar expansion/selection preservation across reloads, enforced case-insensitive playlist name uniqueness, and expanded unit test coverage.
+
 ## [0.2.0] - 2026-12-29
 
 ### Added
