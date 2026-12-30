@@ -19,6 +19,7 @@ public:
     void setShuffleChecked(bool enabled);
     void setRepeatMode(PlaybackQueue::RepeatMode mode);
     void setEqualizerActive(bool active);
+    void setNowPlayingText(const QString &text);
 
 signals:
     void previousClicked();
@@ -43,6 +44,7 @@ private:
     QPushButton *m_nextButton = nullptr;
     QPushButton *m_stopButton = nullptr;
     QLabel *m_timeLabel = nullptr;
+    QLabel *m_nowPlayingLabel = nullptr;
     QPushButton *m_muteButton = nullptr;
     QSlider *m_volumeSlider = nullptr;
     double m_duration = 0.0;

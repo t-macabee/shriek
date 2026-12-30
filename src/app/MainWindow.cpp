@@ -72,6 +72,17 @@
 
 namespace {
 
+class BalancedSideWidget final : public QWidget
+{
+public:
+    using QWidget::QWidget;
+
+    QSize sizeHint() const override
+    {
+        return QSize(0, QWidget::sizeHint().height());
+    }
+};
+
 class EmptyHintListView final : public QListView
 {
 public:
@@ -309,10 +320,15 @@ MainWindow::MainWindow(QWidget *parent)
     topBar->setFixedHeight(46);
 
     auto *topLayout = new QHBoxLayout(topBar);
-    topLayout->setContentsMargins(10, 0, 0, 0);
+    topLayout->setContentsMargins(10, 0, 10, 0);
     topLayout->setSpacing(8);
 
-    auto *menuButton = new QToolButton(topBar);
+    auto *topLeft = new BalancedSideWidget(topBar);
+    auto *topLeftLayout = new QHBoxLayout(topLeft);
+    topLeftLayout->setContentsMargins(0, 0, 0, 0);
+    topLeftLayout->setSpacing(8);
+
+    auto *menuButton = new QToolButton(topLeft);
     menuButton->setObjectName(QStringLiteral("topMenuButton"));
     menuButton->setText(QStringLiteral("\u2630"));
     menuButton->setFixedSize(32, 32);
@@ -320,12 +336,13 @@ MainWindow::MainWindow(QWidget *parent)
     menuButton->setMenu(mainMenu);
     menuButton->setToolTip(tr("Menu"));
     menuButton->setAccessibleName(tr("Menu"));
-    topLayout->addWidget(menuButton, 0, Qt::AlignVCenter);
+    topLeftLayout->addWidget(menuButton, 0, Qt::AlignVCenter);
 
-    auto *brandLabel = new QLabel(QStringLiteral("SHRIEK"), topBar);
+    auto *brandLabel = new QLabel(QStringLiteral("SHRIEK"), topLeft);
     brandLabel->setObjectName(QStringLiteral("brandLabel"));
-    topLayout->addWidget(brandLabel, 0, Qt::AlignVCenter);
-    topLayout->addSpacing(8);
+    topLeftLayout->addWidget(brandLabel, 0, Qt::AlignVCenter);
+    topLeftLayout->addStretch(1);
+    topLayout->addWidget(topLeft, 1);
 
     auto *searchContainer = new QFrame(topBar);
     searchContainer->setObjectName(QStringLiteral("searchContainer"));
@@ -407,11 +424,17 @@ MainWindow::MainWindow(QWidget *parent)
     });
 
     topLayout->addWidget(searchContainer, 0, Qt::AlignVCenter);
-    topLayout->addStretch();
 
-    m_statsLabel = new QLabel(formatStats({}), topBar);
+    auto *topRight = new BalancedSideWidget(topBar);
+    auto *topRightLayout = new QHBoxLayout(topRight);
+    topRightLayout->setContentsMargins(0, 0, 0, 0);
+    topRightLayout->setSpacing(0);
+    topRightLayout->addStretch(1);
+
+    m_statsLabel = new QLabel(formatStats({}), topRight);
     m_statsLabel->setObjectName(QStringLiteral("statsLabel"));
-    topLayout->addWidget(m_statsLabel, 0, Qt::AlignVCenter);
+    topRightLayout->addWidget(m_statsLabel, 0, Qt::AlignVCenter);
+    topLayout->addWidget(topRight, 1);
     layout->addWidget(topBar);
 
     m_coverCache = new CoverCache(this);
@@ -428,7 +451,7 @@ MainWindow::MainWindow(QWidget *parent)
     m_sidebarView->setObjectName(QStringLiteral("sidebarView"));
     m_sidebarView->setModel(m_treeModel);
     m_sidebarView->setHeaderHidden(true);
-    m_sidebarView->setIndentation(14);
+    m_sidebarView->setIndentation(18);
     m_sidebarView->setAnimated(false);
     m_sidebarView->setEditTriggers(QAbstractItemView::NoEditTriggers);
     m_sidebarView->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
@@ -740,6 +763,7 @@ MainWindow::MainWindow(QWidget *parent)
                 if (state == AudioPlayer::PlaybackState::Stopped) {
                     applyPlayingTrackId(-1);
                     setWindowTitle(QStringLiteral("Shriek"));
+                    m_transportBar->setNowPlayingText(QString());
                     m_mpris->setTrack(nullptr, QString(), QString());
                 }
                 updateMprisCapabilities();
@@ -782,6 +806,7 @@ MainWindow::MainWindow(QWidget *parent)
         } else {
             applyPlayingTrackId(-1);
             setWindowTitle(QStringLiteral("Shriek"));
+            m_transportBar->setNowPlayingText(QString());
             updateMprisCapabilities();
         }
     });
@@ -1073,6 +1098,7 @@ void MainWindow::reloadLibraryView()
             m_player->clearCurrentFile();
             applyPlayingTrackId(-1);
             setWindowTitle(QStringLiteral("Shriek"));
+            m_transportBar->setNowPlayingText(QString());
             m_mpris->setTrack(nullptr, QString(), QString());
         }
         syncNextQueuedFile();
@@ -1769,6 +1795,7 @@ void MainWindow::updateActiveTrackUi(const Track &track)
 {
     const QString label = formatTrackLabel(track);
     setWindowTitle(label + QStringLiteral(" \u2014 Shriek"));
+    m_transportBar->setNowPlayingText(label);
     statusBar()->clearMessage();
     applyPlayingTrackId(track.id);
     m_mpris->setTrack(&track, label, QString());

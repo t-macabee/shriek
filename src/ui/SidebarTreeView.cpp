@@ -12,8 +12,8 @@
 
 namespace {
 
-constexpr int kSidebarEdgePad = 10;
-constexpr qreal kChevronRightMargin = 8.0;
+constexpr int kSidebarRightPad = 10;
+constexpr qreal kChevronRightMargin = 6.0;
 
 struct SidebarRowVisual
 {
@@ -29,13 +29,13 @@ int sidebarRowTopGap(const QModelIndex &index)
 
 SidebarRowVisual sidebarRowVisual(const QRect &rowRect, int viewportWidth)
 {
-    const int fullLeft = kSidebarEdgePad;
-    const int fullRight = viewportWidth - kSidebarEdgePad;
+    const int fullLeft = 0;
+    const int fullRight = viewportWidth - kSidebarRightPad;
     const QRect background(fullLeft,
                            rowRect.top() + 1,
                            std::max(0, fullRight - fullLeft),
                            rowRect.height() - 2);
-    const QRectF pill(static_cast<qreal>(fullLeft) + 0.5,
+    const QRectF pill(0.5,
                       background.top() + 5,
                       3.0,
                       std::max(4, background.height() - 10));
@@ -100,7 +100,7 @@ public:
         QFont font = index.data(Qt::FontRole).value<QFont>();
         if (isSection) {
             painter->setPen(QColor(isSelected ? QStringLiteral("#f2f4f8")
-                                              : QStringLiteral("#697183")));
+                                              : QStringLiteral("#8891a4")));
         } else if (isSelected) {
             font.setWeight(QFont::DemiBold);
             painter->setPen(QColor(QStringLiteral("#f5f7fa")));
@@ -112,7 +112,7 @@ public:
 
         painter->setFont(font);
         const QFontMetrics fm(font);
-        const QRect textRect = rowRect.adjusted(6, 0, -10, 0);
+        const QRect textRect = rowRect.adjusted(4, 0, -14, 0);
         painter->drawText(textRect,
                           Qt::AlignLeft | Qt::AlignVCenter,
                           fm.elidedText(text, Qt::ElideRight, textRect.width()));

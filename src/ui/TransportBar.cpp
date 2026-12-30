@@ -1,7 +1,10 @@
 #include "ui/TransportBar.h"
 #include "library/Track.h"
 
+#include <QEnterEvent>
+#include <QEvent>
 #include <QFont>
+#include <QFontMetrics>
 #include <QHBoxLayout>
 #include <QIcon>
 #include <QLabel>
@@ -13,12 +16,42 @@
 #include <QPushButton>
 #include <QSignalBlocker>
 #include <QSlider>
+#include <QStyle>
 #include <QVBoxLayout>
 
 #include <algorithm>
 #include <cmath>
 
 namespace {
+
+class ElidedLabel final : public QLabel
+{
+public:
+    using QLabel::QLabel;
+
+    QSize minimumSizeHint() const override
+    {
+        return QSize(0, QLabel::minimumSizeHint().height());
+    }
+
+    QSize sizeHint() const override
+    {
+        return QSize(0, QLabel::sizeHint().height());
+    }
+
+protected:
+    void paintEvent(QPaintEvent *) override
+    {
+        QPainter painter(this);
+        const QRect rect = contentsRect();
+        if (rect.width() <= 0 || text().isEmpty())
+            return;
+        const QFontMetrics fm(font());
+        const QString elided = fm.elidedText(text(), Qt::ElideRight, rect.width());
+        style()->drawItemText(&painter, rect, alignment(), palette(), isEnabled(),
+                              elided, foregroundRole());
+    }
+};
 
 class JumpSlider final : public QSlider
 {
@@ -30,6 +63,22 @@ public:
     }
 
 protected:
+    void enterEvent(QEnterEvent *event) override
+    {
+        setProperty("hovered", true);
+        style()->unpolish(this);
+        style()->polish(this);
+        QSlider::enterEvent(event);
+    }
+
+    void leaveEvent(QEvent *event) override
+    {
+        setProperty("hovered", false);
+        style()->unpolish(this);
+        style()->polish(this);
+        QSlider::leaveEvent(event);
+    }
+
     void mousePressEvent(QMouseEvent *event) override
     {
         if (event->button() == Qt::LeftButton) {
@@ -301,7 +350,12 @@ TransportBar::TransportBar(AudioPlayer *player, QWidget *parent)
     m_timeLabel = new QLabel(this);
     m_timeLabel->setObjectName(QStringLiteral("timeLabel"));
     m_timeLabel->setText(QStringLiteral("0:00 / 0:00"));
-    m_timeLabel->setMinimumWidth(140);
+    m_timeLabel->setMinimumWidth(124);
+
+    m_nowPlayingLabel = new ElidedLabel(this);
+    m_nowPlayingLabel->setObjectName(QStringLiteral("nowPlayingLabel"));
+    m_nowPlayingLabel->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
+    m_nowPlayingLabel->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
 
     m_muteButton = new QPushButton(this);
     m_muteButton->setCheckable(true);
@@ -317,21 +371,44 @@ TransportBar::TransportBar(AudioPlayer *player, QWidget *parent)
     m_volumeSlider->setFixedWidth(110);
     m_volumeSlider->setFixedHeight(20);
 
+    auto *leftContainer = new QWidget(this);
+    leftContainer->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    auto *leftLayout = new QHBoxLayout(leftContainer);
+    leftLayout->setContentsMargins(0, 0, 0, 0);
+    leftLayout->setSpacing(8);
+    leftLayout->addWidget(m_eqButton);
+    leftLayout->addWidget(m_shuffleButton);
+    leftLayout->addWidget(m_repeatButton);
+    leftLayout->addWidget(m_timeLabel);
+    leftLayout->addWidget(m_nowPlayingLabel, 1);
+
+    auto *centerContainer = new QWidget(this);
+    centerContainer->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Preferred);
+    auto *centerLayout = new QHBoxLayout(centerContainer);
+    centerLayout->setContentsMargins(0, 0, 0, 0);
+    centerLayout->setSpacing(8);
+    // Balance Stop (30px) + spacing (8px) on the right so Play sits dead center.
+    centerLayout->addSpacing(38);
+    centerLayout->addWidget(m_prevButton);
+    centerLayout->addWidget(m_playPauseButton);
+    centerLayout->addWidget(m_nextButton);
+    centerLayout->addWidget(m_stopButton);
+
+    auto *rightContainer = new QWidget(this);
+    rightContainer->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    auto *rightLayout = new QHBoxLayout(rightContainer);
+    rightLayout->setContentsMargins(0, 0, 0, 0);
+    rightLayout->setSpacing(8);
+    rightLayout->addStretch(1);
+    rightLayout->addWidget(m_muteButton);
+    rightLayout->addWidget(m_volumeSlider);
+
     auto *bottomRow = new QHBoxLayout;
     bottomRow->setContentsMargins(18, 4, 18, 8);
     bottomRow->setSpacing(8);
-    bottomRow->addWidget(m_eqButton);
-    bottomRow->addWidget(m_shuffleButton);
-    bottomRow->addWidget(m_repeatButton);
-    bottomRow->addWidget(m_timeLabel);
-    bottomRow->addStretch();
-    bottomRow->addWidget(m_prevButton);
-    bottomRow->addWidget(m_playPauseButton);
-    bottomRow->addWidget(m_nextButton);
-    bottomRow->addWidget(m_stopButton);
-    bottomRow->addStretch();
-    bottomRow->addWidget(m_muteButton);
-    bottomRow->addWidget(m_volumeSlider);
+    bottomRow->addWidget(leftContainer, 1);
+    bottomRow->addWidget(centerContainer, 0);
+    bottomRow->addWidget(rightContainer, 1);
 
     auto *seekRow = new QHBoxLayout;
     seekRow->setContentsMargins(10, 0, 10, 0);
@@ -498,6 +575,13 @@ void TransportBar::updateRepeatButton()
 void TransportBar::setEqualizerActive(bool active)
 {
     m_eqButton->setIcon(makeTransportIcon(IconKind::Equalizer, 16, active));
+}
+
+void TransportBar::setNowPlayingText(const QString &text)
+{
+    const QString trimmed = text.trimmed();
+    m_nowPlayingLabel->setText(trimmed);
+    m_nowPlayingLabel->setToolTip(trimmed);
 }
 
 QString TransportBar::formatTime(double seconds) const

@@ -85,21 +85,25 @@ QMainWindow {
     font-family: "JetBrains Mono", "Liberation Mono", monospace;
     font-size: 11px;
     color: #6e7688;
-    padding-right: 16px;
+    padding-right: 6px;
 }
 #sidebarView {
     background: #121419;
     color: #c8ceda;
+    selection-background-color: transparent;
     border: none;
     outline: none;
-    padding: 6px 0px;
+    padding: 6px 0px 6px 10px;
 }
-#sidebarView::item {
+#sidebarView::item,
+#sidebarView::branch {
     background: transparent;
     border: none;
 }
 #sidebarView::item:hover,
-#sidebarView::item:selected {
+#sidebarView::item:selected,
+#sidebarView::branch:hover,
+#sidebarView::branch:selected {
     background: transparent;
 }
 #mainSplitter::handle {
@@ -202,6 +206,12 @@ QMainWindow {
     color: #8e96a6;
     padding-left: 6px;
 }
+#nowPlayingLabel {
+    font-family: "Inter", "Noto Sans", sans-serif;
+    font-size: 11px;
+    color: #b4bccb;
+    padding: 0px 8px 0px 4px;
+}
 #seekSlider::groove:horizontal,
 #volumeSlider::groove:horizontal {
     height: 3px;
@@ -209,18 +219,26 @@ QMainWindow {
     border-radius: 1px;
     border: none;
 }
-#seekSlider::sub-page:horizontal,
-#volumeSlider::sub-page:horizontal {
+#seekSlider::sub-page:horizontal {
     background: #e06c4e;
     border-radius: 1px;
+}
+#seekSlider::sub-page:horizontal:disabled {
+    background: #232833;
+}
+#volumeSlider::sub-page:horizontal {
+    background: #8e96a6;
+    border-radius: 1px;
+}
+#volumeSlider[hovered="true"]::sub-page:horizontal {
+    background: #e06c4e;
 }
 #seekSlider::add-page:horizontal,
 #volumeSlider::add-page:horizontal {
     background: #232833;
     border-radius: 1px;
 }
-#seekSlider::handle:horizontal,
-#volumeSlider::handle:horizontal {
+#seekSlider::handle:horizontal {
     width: 11px;
     height: 11px;
     margin: -4px 0;
@@ -228,14 +246,26 @@ QMainWindow {
     background: #f5f7fa;
     border: 2px solid #e06c4e;
 }
+#volumeSlider::handle:horizontal {
+    width: 11px;
+    height: 11px;
+    margin: -4px 0;
+    border-radius: 5px;
+    background: #d5dae4;
+    border: 2px solid #8e96a6;
+}
 #seekSlider::handle:horizontal:hover,
+#volumeSlider[hovered="true"]::handle:horizontal,
 #volumeSlider::handle:horizontal:hover {
     background: #ffffff;
     border: 2px solid #f07d5e;
 }
 #seekSlider::handle:horizontal:disabled {
-    background: #3a404d;
-    border: 2px solid #232833;
+    width: 0px;
+    height: 0px;
+    margin: 0px;
+    border: none;
+    background: transparent;
 }
 QMenu {
     background: #161920;
