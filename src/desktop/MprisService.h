@@ -21,8 +21,7 @@ public:
     bool registerOnSessionBus();
 
     void setPlaybackState(AudioPlayer::PlaybackState state);
-    void setTrack(const Track *track, const QString &fallbackLabel, const QString &artUrl,
-                  const QString &fallbackPath = QString(), int fallbackDurationSec = 0);
+    void setTrack(const Track *track, const QString &fallbackLabel, const QString &artUrl);
     void setArtUrl(const QString &artUrl);
     void setPositionSeconds(double seconds);
     void notifySeeked(double seconds);

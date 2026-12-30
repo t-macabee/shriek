@@ -99,7 +99,7 @@ protected:
         painter.setFont(font);
         painter.setPen(QColor(QStringLiteral("#6e7688")));
         painter.drawText(viewport()->rect().adjusted(24, 24, -24, -24),
-                         Qt::AlignCenter, m_emptyHint);
+                         Qt::AlignCenter | Qt::TextWordWrap, m_emptyHint);
     }
 
 private:
@@ -140,14 +140,6 @@ QString formatTrackLabel(const Track &track)
     if (!title.isEmpty())
         return title;
     return track.fileName.isEmpty() ? QFileInfo(track.path).fileName() : track.fileName;
-}
-
-QString albumKeyForTrack(const Track &track)
-{
-    const QString displayArtist = !track.albumArtist.isEmpty() ? track.albumArtist : track.artist;
-    if (!track.album.isEmpty())
-        return displayArtist.toLower() + QLatin1Char('\n') + track.album.toLower();
-    return displayArtist.toLower() + QStringLiteral("\n\n") + track.dirPath;
 }
 
 QString formatStats(const LibraryStats &stats)

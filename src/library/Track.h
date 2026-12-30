@@ -94,6 +94,14 @@ inline QString effectiveAlbum(const Track &track)
     return track.album.isEmpty() ? QStringLiteral("Unknown Album") : track.album;
 }
 
+inline QString albumKeyForTrack(const Track &track)
+{
+    const QString displayArtist = !track.albumArtist.isEmpty() ? track.albumArtist : track.artist;
+    if (!track.album.isEmpty())
+        return displayArtist.toLower() + QLatin1Char('\n') + track.album.toLower();
+    return displayArtist.toLower() + QStringLiteral("\n\n") + track.dirPath;
+}
+
 inline QStringList trackGenreList(const Track &track)
 {
     const QString raw = track.genre.trimmed();

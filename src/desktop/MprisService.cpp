@@ -294,18 +294,16 @@ void MprisService::setPlaybackState(AudioPlayer::PlaybackState state)
                           {{QStringLiteral("PlaybackStatus"), m_playbackStatus}});
 }
 
-void MprisService::setTrack(const Track *track, const QString &fallbackLabel, const QString &artUrl,
-                            const QString &fallbackPath, int fallbackDurationSec)
+void MprisService::setTrack(const Track *track, const QString &fallbackLabel, const QString &artUrl)
 {
     QVariantMap metadata;
-    const QString path = track ? track->path : fallbackPath;
-    const bool hasTrack = track || !fallbackPath.isEmpty() || !fallbackLabel.isEmpty();
-    if (!hasTrack) {
+    if (!track) {
         metadata.insert(QStringLiteral("mpris:trackid"),
                         QVariant::fromValue(QDBusObjectPath(noTrackId())));
     } else {
+        const QString path = track->path;
         QString trackId;
-        if (track && track->id > 0)
+        if (track->id > 0)
             trackId = QStringLiteral("/org/shriek/track/%1").arg(track->id);
         else if (!path.isEmpty())
             trackId = externalTrackId(path);
@@ -314,32 +312,27 @@ void MprisService::setTrack(const Track *track, const QString &fallbackLabel, co
         metadata.insert(QStringLiteral("mpris:trackid"),
                         QVariant::fromValue(QDBusObjectPath(trackId)));
 
-        const int durationSec = track ? track->durationSec : fallbackDurationSec;
-        if (track && track->id > 0) {
+        if (track->id > 0) {
             metadata.insert(QStringLiteral("mpris:length"),
-                            static_cast<qlonglong>(std::max(0, durationSec)) * 1'000'000LL);
-        } else if (durationSec > 0) {
+                            static_cast<qlonglong>(std::max(0, track->durationSec)) * 1'000'000LL);
+        } else if (track->durationSec > 0) {
             metadata.insert(QStringLiteral("mpris:length"),
-                            static_cast<qlonglong>(durationSec) * 1'000'000LL);
+                            static_cast<qlonglong>(track->durationSec) * 1'000'000LL);
         }
 
         QString title = fallbackLabel;
-        if (track) {
-            if (!track->title.isEmpty())
-                title = track->title;
-            else if (!track->fileName.isEmpty())
-                title = track->fileName;
-        }
+        if (!track->title.isEmpty())
+            title = track->title;
+        else if (!track->fileName.isEmpty())
+            title = track->fileName;
         if (!title.isEmpty())
             metadata.insert(QStringLiteral("xesam:title"), title);
 
-        if (track) {
-            const QString artist = !track->artist.isEmpty() ? track->artist : track->albumArtist;
-            if (!artist.isEmpty())
-                metadata.insert(QStringLiteral("xesam:artist"), QStringList{artist});
-            if (!track->album.isEmpty())
-                metadata.insert(QStringLiteral("xesam:album"), track->album);
-        }
+        const QString artist = !track->artist.isEmpty() ? track->artist : track->albumArtist;
+        if (!artist.isEmpty())
+            metadata.insert(QStringLiteral("xesam:artist"), QStringList{artist});
+        if (!track->album.isEmpty())
+            metadata.insert(QStringLiteral("xesam:album"), track->album);
         if (!path.isEmpty())
             metadata.insert(QStringLiteral("xesam:url"), QUrl::fromLocalFile(path).toString());
         if (!artUrl.isEmpty())

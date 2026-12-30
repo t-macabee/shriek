@@ -132,31 +132,42 @@ void MprisServiceTest::externalTrackFallbackMetadata()
     QObject *player = adaptorWithProperty(service, "PlaybackStatus");
     QVERIFY(player != nullptr);
 
-    service.setTrack(nullptr, QStringLiteral("External Label"), QString(),
-                     QStringLiteral("/tmp/external.flac"), 90);
-    QVariantMap metadata = playerMetadata(player);
-    const QString externalId = metadata.value(QStringLiteral("mpris:trackid"))
-        .value<QDBusObjectPath>().path();
-    QVERIFY(externalId.startsWith(QStringLiteral("/org/shriek/track/ext_")));
-    QCOMPARE(metadata.value(QStringLiteral("xesam:title")).toString(), QStringLiteral("External Label"));
-    QCOMPARE(metadata.value(QStringLiteral("mpris:length")).toLongLong(), 90'000'000LL);
-    QCOMPARE(metadata.value(QStringLiteral("xesam:url")).toString(),
-             QUrl::fromLocalFile(QStringLiteral("/tmp/external.flac")).toString());
-    QVERIFY(!metadata.contains(QStringLiteral("xesam:artist")));
-    QVERIFY(!metadata.contains(QStringLiteral("xesam:album")));
-
     Track external;
     external.id = 0;
     external.path = QStringLiteral("/tmp/untagged.flac");
     external.fileName = QStringLiteral("untagged.flac");
     external.albumArtist = QStringLiteral("Fallback Artist");
-    service.setTrack(&external, QStringLiteral("Ignored Label"), QString());
-    metadata = playerMetadata(player);
+    external.durationSec = 90;
+    service.setTrack(&external, QStringLiteral("Ignored Label"),
+                     QStringLiteral("file:///tmp/art.png"));
+    QVariantMap metadata = playerMetadata(player);
+    const QString externalId = metadata.value(QStringLiteral("mpris:trackid"))
+        .value<QDBusObjectPath>().path();
+    QVERIFY(externalId.startsWith(QStringLiteral("/org/shriek/track/ext_")));
     QCOMPARE(metadata.value(QStringLiteral("xesam:title")).toString(),
              QStringLiteral("untagged.flac"));
+    QCOMPARE(metadata.value(QStringLiteral("mpris:length")).toLongLong(), 90'000'000LL);
     QCOMPARE(metadata.value(QStringLiteral("xesam:artist")).toStringList(),
              QStringList({QStringLiteral("Fallback Artist")}));
+    QCOMPARE(metadata.value(QStringLiteral("xesam:url")).toString(),
+             QUrl::fromLocalFile(external.path).toString());
+    QCOMPARE(metadata.value(QStringLiteral("mpris:artUrl")).toString(),
+             QStringLiteral("file:///tmp/art.png"));
+    QVERIFY(!metadata.contains(QStringLiteral("xesam:album")));
+
+    Track labeled;
+    labeled.id = 0;
+    service.setTrack(&labeled, QStringLiteral("External Label"), QString());
+    metadata = playerMetadata(player);
+    const QString labeledId = metadata.value(QStringLiteral("mpris:trackid"))
+        .value<QDBusObjectPath>().path();
+    QVERIFY(labeledId.startsWith(QStringLiteral("/org/shriek/track/ext_")));
+    QVERIFY(labeledId != externalId);
+    QCOMPARE(metadata.value(QStringLiteral("xesam:title")).toString(),
+             QStringLiteral("External Label"));
     QVERIFY(!metadata.contains(QStringLiteral("mpris:length")));
+    QVERIFY(!metadata.contains(QStringLiteral("xesam:url")));
+    QVERIFY(!metadata.contains(QStringLiteral("xesam:artist")));
 }
 
 void MprisServiceTest::artUrlUpdatesAndCapabilities()

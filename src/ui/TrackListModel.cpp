@@ -41,9 +41,7 @@ void TrackListModel::setTracks(const QVector<Track> &tracks)
     for (const Track &track : tracks) {
         const QString displayArtist = !track.albumArtist.isEmpty() ? track.albumArtist : track.artist;
         const QString albumName = track.album;
-        const QString key = !albumName.isEmpty()
-            ? displayArtist.toLower() + QLatin1Char('\n') + albumName.toLower()
-            : displayArtist.toLower() + QStringLiteral("\n\n") + track.dirPath;
+        const QString key = albumKeyForTrack(track);
 
         int row = rowByKey.value(key, -1);
         if (row < 0) {

@@ -185,7 +185,9 @@ int main(int argc, char *argv[])
         payloadStream.setVersion(QDataStream::Qt_6_0);
         QStringList paths;
         payloadStream >> paths;
-        if (payloadStream.status() == QDataStream::Ok) {
+        const bool payloadOk = payloadStream.status() == QDataStream::Ok;
+        rejectIpcConnection(connection);
+        if (payloadOk) {
             if (paths.isEmpty()) {
                 window.raiseToFront();
             } else {
@@ -193,8 +195,6 @@ int main(int argc, char *argv[])
                 window.raiseToFront();
             }
         }
-
-        rejectIpcConnection(connection);
     };
 
     QObject::connect(&server, &QLocalServer::newConnection, &window, [&]() {

@@ -256,7 +256,11 @@ void ModelsTest::playlistTracksModelDisplayAndPlayingOccurrence()
     QCOMPARE(stats.totalDurationSec, 135);
     QCOMPARE(stats.totalSizeBytes, 250);
 
+    QSignalSpy rowsRemovedSpy(&model, &QAbstractItemModel::rowsRemoved);
+    QSignalSpy modelResetSpy(&model, &QAbstractItemModel::modelReset);
     model.removeRowAt(1);
+    QCOMPARE(rowsRemovedSpy.count(), 1);
+    QCOMPARE(modelResetSpy.count(), 0);
     QCOMPARE(model.trackIds(), QVector<qint64>({10, 11}));
     model.removeRowAt(-1);
     model.removeRowAt(99);

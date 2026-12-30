@@ -84,6 +84,16 @@ ScanResult runScan(LibraryScanner &scanner, const QString &dbPath, const QString
     QSignalSpy finishedSpy(&scanner, &LibraryScanner::scanFinished);
     QSignalSpy failedSpy(&scanner, &LibraryScanner::scanFailed);
 
+    QObject probe;
+    bool runningAtFinish = false;
+    bool runningAtFailure = false;
+    QObject::connect(&scanner, &LibraryScanner::scanFinished, &probe,
+                     [&](const ScanSummary &) { runningAtFinish = scanner.isRunning(); },
+                     Qt::DirectConnection);
+    QObject::connect(&scanner, &LibraryScanner::scanFailed, &probe,
+                     [&](const QString &) { runningAtFailure = scanner.isRunning(); },
+                     Qt::DirectConnection);
+
     scanner.startScan(dbPath, folders);
 
     QElapsedTimer timer;
@@ -92,6 +102,10 @@ ScanResult runScan(LibraryScanner &scanner, const QString &dbPath, const QString
         QTest::qWait(10);
 
     if (!failedSpy.isEmpty()) {
+        if (runningAtFailure) {
+            result.error = QStringLiteral("Scanner still running when scan failed");
+            return result;
+        }
         result.error = failedSpy.first().at(0).toString();
         return result;
     }
@@ -101,8 +115,12 @@ ScanResult runScan(LibraryScanner &scanner, const QString &dbPath, const QString
     }
 
     result.summary = qvariant_cast<ScanSummary>(finishedSpy.first().at(0));
-    if (scanner.isRunning()) {
+    if (runningAtFinish) {
         result.error = QStringLiteral("Scanner still running when scan finished");
+        return result;
+    }
+    if (scanner.isRunning()) {
+        result.error = QStringLiteral("Scanner still running after scan finished");
         return result;
     }
 
@@ -125,6 +143,8 @@ private slots:
     void deleteTracksUnderOverlappingFolders();
     void scannerSkipsHiddenEntries();
     void scannerHandlesDirectorySymlinks();
+    void scannerStartsFollowUpScanInsideFinishedSignal();
+    void scannerSignalsFailedAfterThreadCleanup();
 };
 
 void LibraryDbTest::schemaInit()
@@ -505,6 +525,75 @@ void LibraryDbTest::scannerHandlesDirectorySymlinks()
     const QVector<Track> tracks = db.fetchAllTracks();
     QCOMPARE(tracks.size(), 1);
     QVERIFY(QFileInfo::exists(tracks.first().path));
+}
+
+void LibraryDbTest::scannerStartsFollowUpScanInsideFinishedSignal()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString musicDir = dir.filePath(QStringLiteral("music"));
+    QVERIFY(QDir().mkpath(musicDir));
+    QVERIFY(writeTinyWav(musicDir + QStringLiteral("/song.wav")));
+    const QString dbPath = dir.filePath(QStringLiteral("library.db"));
+
+    LibraryScanner scanner;
+    QSignalSpy finishedSpy(&scanner, &LibraryScanner::scanFinished);
+    QObject probe;
+    bool runningAtFinish = false;
+    bool followUpStarted = false;
+    int finishCount = 0;
+    QObject::connect(&scanner, &LibraryScanner::scanFinished, &probe,
+                     [&](const ScanSummary &) {
+                         runningAtFinish = runningAtFinish || scanner.isRunning();
+                         ++finishCount;
+                         if (finishCount == 1) {
+                             scanner.startScan(dbPath, {musicDir});
+                             followUpStarted = scanner.isRunning();
+                         }
+                     },
+                     Qt::DirectConnection);
+
+    scanner.startScan(dbPath, {musicDir});
+
+    QElapsedTimer timer;
+    timer.start();
+    while (finishedSpy.count() < 2 && timer.elapsed() < 10000)
+        QTest::qWait(10);
+
+    QCOMPARE(finishedSpy.count(), 2);
+    QVERIFY(!runningAtFinish);
+    QVERIFY(followUpStarted);
+    QVERIFY(!scanner.isRunning());
+    QCOMPARE(qvariant_cast<ScanSummary>(finishedSpy.first().at(0)).added, 1);
+    QCOMPARE(qvariant_cast<ScanSummary>(finishedSpy.last().at(0)).unchanged, 1);
+}
+
+void LibraryDbTest::scannerSignalsFailedAfterThreadCleanup()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString dbPath = dir.filePath(QStringLiteral("not-a-database"));
+    QVERIFY(QDir().mkpath(dbPath));
+
+    LibraryScanner scanner;
+    QSignalSpy failedSpy(&scanner, &LibraryScanner::scanFailed);
+    QObject probe;
+    bool runningAtFailure = false;
+    QObject::connect(&scanner, &LibraryScanner::scanFailed, &probe,
+                     [&](const QString &) { runningAtFailure = scanner.isRunning(); },
+                     Qt::DirectConnection);
+
+    scanner.startScan(dbPath, {});
+
+    QElapsedTimer timer;
+    timer.start();
+    while (failedSpy.isEmpty() && timer.elapsed() < 10000)
+        QTest::qWait(10);
+
+    QCOMPARE(failedSpy.count(), 1);
+    QVERIFY(!failedSpy.first().at(0).toString().isEmpty());
+    QVERIFY(!runningAtFailure);
+    QVERIFY(!scanner.isRunning());
 }
 
 QTEST_GUILESS_MAIN(LibraryDbTest)
