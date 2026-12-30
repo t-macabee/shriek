@@ -54,7 +54,8 @@ protected:
 
 private:
     void openFileDialog();
-    void addLibraryFolderPath(const QString &folderPath, bool confirm);
+    bool addLibraryFolderPath(const QString &folderPath, bool confirm, bool startScanAfter = true);
+    QStringList siblingAlbumTrackPaths(const Track &track) const;
     void showAbout();
     void playTrack(const Track &track);
     void updateActiveTrackUi(const Track &track);
@@ -74,7 +75,7 @@ private:
     void startScan();
     void reloadLibraryView();
     void reloadPlaylists(std::optional<qint64> selectPlaylistId = std::nullopt);
-    void updateLibraryActions(bool forceIdle = false);
+    void updateLibraryActions();
     void updateStatusBarVisibility(bool hasMessage);
     void createPlaylistInteractive(std::optional<Track> trackToAdd = std::nullopt,
                                    bool selectCreated = true);

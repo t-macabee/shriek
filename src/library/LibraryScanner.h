@@ -33,9 +33,18 @@ signals:
     void scanFailed(const QString &error);
 
 private:
+    enum class PendingOutcome {
+        None,
+        Finished,
+        Failed
+    };
+
     void runScan(const QString &dbPath, const QStringList &folders);
     void cleanupThread();
 
     QThread *m_thread = nullptr;
     std::atomic<bool> m_cancel{false};
+    PendingOutcome m_pendingOutcome = PendingOutcome::None;
+    ScanSummary m_pendingSummary;
+    QString m_pendingError;
 };

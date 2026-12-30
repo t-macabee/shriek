@@ -102,6 +102,9 @@ void LibraryScanner::startScan(const QString &dbPath, const QStringList &folders
         return;
 
     m_cancel.store(false);
+    m_pendingOutcome = PendingOutcome::None;
+    m_pendingSummary = {};
+    m_pendingError.clear();
     m_thread = QThread::create([this, dbPath, folders]() {
         runScan(dbPath, folders);
     });
@@ -117,6 +120,7 @@ void LibraryScanner::cancelAndWait()
         delete m_thread;
         m_thread = nullptr;
     }
+    m_pendingOutcome = PendingOutcome::None;
 }
 
 void LibraryScanner::cleanupThread()
@@ -126,6 +130,17 @@ void LibraryScanner::cleanupThread()
             m_thread->wait();
         delete m_thread;
         m_thread = nullptr;
+    }
+
+    const PendingOutcome outcome = m_pendingOutcome;
+    m_pendingOutcome = PendingOutcome::None;
+    if (outcome == PendingOutcome::Finished) {
+        const ScanSummary summary = m_pendingSummary;
+        emit scanFinished(summary);
+    } else if (outcome == PendingOutcome::Failed) {
+        const QString error = m_pendingError;
+        m_pendingError.clear();
+        emit scanFailed(error);
     }
 }
 
@@ -137,14 +152,12 @@ void LibraryScanner::runScan(const QString &dbPath, const QStringList &folders)
         }, Qt::QueuedConnection);
     };
     auto postFinished = [this](const ScanSummary &summary) {
-        QMetaObject::invokeMethod(this, [this, summary]() {
-            emit scanFinished(summary);
-        }, Qt::QueuedConnection);
+        m_pendingSummary = summary;
+        m_pendingOutcome = PendingOutcome::Finished;
     };
     auto postFailed = [this](const QString &error) {
-        QMetaObject::invokeMethod(this, [this, error]() {
-            emit scanFailed(error);
-        }, Qt::QueuedConnection);
+        m_pendingError = error;
+        m_pendingOutcome = PendingOutcome::Failed;
     };
 
     QStringList accessibleRoots;

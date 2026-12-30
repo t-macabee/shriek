@@ -2,6 +2,7 @@
 
 #include <QBuffer>
 #include <QColor>
+#include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
 #include <QImage>
@@ -100,6 +101,7 @@ private slots:
     void arbitraryImageIsFinalFallback();
     void resolveArtUrlForFolderImage();
     void resolveArtUrlForEmbeddedCover();
+    void resolveArtUrlForSiblingEmbeddedCover();
     void clearPreservesPendingArtUrlResolution();
 
 private:
@@ -265,6 +267,49 @@ void CoverCacheTest::resolveArtUrlForEmbeddedCover()
     const QImage image(artPath);
     QVERIFY(!image.isNull());
     QCOMPARE(QColor(image.pixel(0, 0)), embeddedColor);
+}
+
+void CoverCacheTest::resolveArtUrlForSiblingEmbeddedCover()
+{
+    QStandardPaths::setTestModeEnabled(true);
+
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    QVERIFY(QDir().mkpath(dir.filePath(QStringLiteral("album"))));
+
+    const QString albumDir = dir.filePath(QStringLiteral("album"));
+    const QString firstTrackPath = albumDir + QStringLiteral("/track-1.mp3");
+    const QString secondTrackPath = albumDir + QStringLiteral("/track-2.mp3");
+    const QColor embeddedColor(190, 60, 140);
+    QVERIFY(writeSilentMpegFile(firstTrackPath));
+    QVERIFY(writeEmbeddedCoverMpegFile(secondTrackPath, embeddedColor));
+
+    CoverCache cache;
+    QSignalSpy spy(&cache, &CoverCache::artUrlReady);
+    cache.resolveArtUrlAsync(albumDir, firstTrackPath, {secondTrackPath});
+
+    QVERIFY(spy.wait(5000));
+    QCOMPARE(spy.count(), 1);
+    QCOMPARE(spy.first().at(0).toString(), firstTrackPath);
+    const QString artUrl = spy.first().at(1).toString();
+    QVERIFY(artUrl.startsWith(QStringLiteral("file://")));
+    const QString artPath = QUrl(artUrl).toLocalFile();
+    QVERIFY(QFileInfo::exists(artPath));
+
+    const QImage image(artPath);
+    QVERIFY(!image.isNull());
+    QCOMPARE(QColor(image.pixel(0, 0)), embeddedColor);
+
+    const QFileInfo sourceInfo(secondTrackPath);
+    const QByteArray hashInput = secondTrackPath.toUtf8()
+        + QByteArrayLiteral("\n")
+        + QByteArray::number(sourceInfo.size())
+        + QByteArrayLiteral("\n")
+        + QByteArray::number(sourceInfo.lastModified().toSecsSinceEpoch());
+    const QString expectedName = QStringLiteral("mpris_cover_%1.png")
+        .arg(QString::fromLatin1(
+            QCryptographicHash::hash(hashInput, QCryptographicHash::Sha1).toHex()));
+    QCOMPARE(QFileInfo(artPath).fileName(), expectedName);
 }
 
 void CoverCacheTest::clearPreservesPendingArtUrlResolution()

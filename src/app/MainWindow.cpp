@@ -142,6 +142,14 @@ QString formatTrackLabel(const Track &track)
     return track.fileName.isEmpty() ? QFileInfo(track.path).fileName() : track.fileName;
 }
 
+QString albumKeyForTrack(const Track &track)
+{
+    const QString displayArtist = !track.albumArtist.isEmpty() ? track.albumArtist : track.artist;
+    if (!track.album.isEmpty())
+        return displayArtist.toLower() + QLatin1Char('\n') + track.album.toLower();
+    return displayArtist.toLower() + QStringLiteral("\n\n") + track.dirPath;
+}
+
 QString formatStats(const LibraryStats &stats)
 {
     const double mb = static_cast<double>(stats.totalSizeBytes) / (1024.0 * 1024.0);
@@ -767,20 +775,14 @@ MainWindow::MainWindow(QWidget *parent)
                 if (current && current->path == filePath) {
                     updateActiveTrackUi(*current);
                     syncNextQueuedFile();
-                    updateMprisCapabilities();
-                } else {
-                    Track externalTrack;
-                    externalTrack.path = filePath;
-                    externalTrack.fileName = QFileInfo(filePath).fileName();
-                    LibraryScanner::readTrackTags(filePath, externalTrack);
-                    const QString label = formatTrackLabel(externalTrack);
-                    setWindowTitle(label + QStringLiteral(" \u2014 Shriek"));
-                    statusBar()->clearMessage();
-                    m_mpris->setTrack(nullptr, label, QString(), filePath,
-                                      static_cast<int>(m_player->durationSeconds()));
-                    m_coverCache->resolveArtUrlAsync(QFileInfo(filePath).absolutePath(), filePath);
-                    updateMprisCapabilities();
+                    return;
                 }
+                Track externalTrack;
+                externalTrack.path = filePath;
+                externalTrack.dirPath = QFileInfo(filePath).absolutePath();
+                externalTrack.fileName = QFileInfo(filePath).fileName();
+                LibraryScanner::readTrackTags(filePath, externalTrack);
+                updateActiveTrackUi(externalTrack);
             });
     connect(m_player, &AudioPlayer::trackEnded, this, [this]() {
         if (auto next = m_queue.advanceNext()) {
@@ -846,7 +848,7 @@ MainWindow::MainWindow(QWidget *parent)
     connect(m_scanner, &LibraryScanner::scanFinished, this,
             [this](const ScanSummary &summary) {
                 m_scanProgress->hide();
-                updateLibraryActions(true);
+                updateLibraryActions();
                 if (summary.canceled) {
                     statusBar()->showMessage(tr("Scan canceled"));
                     updateStatusBarVisibility(true);
@@ -867,7 +869,7 @@ MainWindow::MainWindow(QWidget *parent)
             });
     connect(m_scanner, &LibraryScanner::scanFailed, this, [this](const QString &error) {
         m_scanProgress->hide();
-        updateLibraryActions(true);
+        updateLibraryActions();
         statusBar()->showMessage(error);
         updateStatusBarVisibility(true);
     });
@@ -998,10 +1000,10 @@ void MainWindow::setOpenEnabled(bool enabled)
     m_openAction->setEnabled(enabled);
 }
 
-void MainWindow::updateLibraryActions(bool forceIdle)
+void MainWindow::updateLibraryActions()
 {
     const bool dbOk = m_db.isOpen();
-    const bool busy = !forceIdle && m_scanner && m_scanner->isRunning();
+    const bool busy = m_scanner && m_scanner->isRunning();
     const bool canAdd = dbOk && !busy;
     const bool canRescan = dbOk && !busy && !m_settings.libraryFolders().isEmpty();
 
@@ -1517,18 +1519,27 @@ void MainWindow::addLibraryFolder()
     addLibraryFolderPath(dir, false);
 }
 
-void MainWindow::addLibraryFolderPath(const QString &folderPath, bool confirm)
+bool MainWindow::addLibraryFolderPath(const QString &folderPath, bool confirm,
+                                      bool startScanAfter)
 {
+    if (!m_db.isOpen() || (m_scanner && m_scanner->isRunning())) {
+        statusBar()->showMessage(m_scanner && m_scanner->isRunning()
+                                     ? tr("A library scan is already running")
+                                     : tr("Library is not available"));
+        updateStatusBarVisibility(true);
+        return false;
+    }
+
     const QString normalized = QDir::cleanPath(QFileInfo(folderPath).absoluteFilePath());
     if (!QFileInfo(normalized).isDir())
-        return;
+        return false;
 
     const QStringList folders = m_settings.libraryFolders();
     for (const QString &entry : folders) {
         if (QDir::cleanPath(entry) == normalized) {
             statusBar()->showMessage(tr("Folder is already in your library"));
             updateStatusBarVisibility(true);
-            return;
+            return false;
         }
     }
 
@@ -1540,12 +1551,14 @@ void MainWindow::addLibraryFolderPath(const QString &folderPath, bool confirm)
             QMessageBox::Yes | QMessageBox::No,
             QMessageBox::Yes);
         if (answer != QMessageBox::Yes)
-            return;
+            return false;
     }
 
     m_settings.addLibraryFolder(normalized);
     updateLibraryActions();
-    startScan();
+    if (startScanAfter)
+        startScan();
+    return true;
 }
 
 void MainWindow::manageLibraryFolders()
@@ -1629,8 +1642,13 @@ void MainWindow::openExternalFiles(const QStringList &paths)
             statusBar()->showMessage(tr("No supported audio files to open"));
             updateStatusBarVisibility(true);
         }
-        for (const QString &directory : directories)
-            addLibraryFolderPath(directory, true);
+        bool folderAdded = false;
+        for (const QString &directory : directories) {
+            if (addLibraryFolderPath(directory, true, false))
+                folderAdded = true;
+        }
+        if (folderAdded)
+            startScan();
         return;
     }
 
@@ -1666,8 +1684,13 @@ void MainWindow::openExternalFiles(const QStringList &paths)
     refreshNowPlayingIfActive();
     playTrack(tracks.first());
 
-    for (const QString &directory : directories)
-        addLibraryFolderPath(directory, true);
+    bool folderAdded = false;
+    for (const QString &directory : directories) {
+        if (addLibraryFolderPath(directory, true, false))
+            folderAdded = true;
+    }
+    if (folderAdded)
+        startScan();
 }
 
 void MainWindow::showAbout()
@@ -1738,13 +1761,11 @@ void MainWindow::updateMprisCapabilities()
     const bool hasDuration = m_player->durationSeconds() > 0.0
         || (current && current->durationSec > 0);
     const bool canGoNext = m_queue.peekNext(true).has_value();
-    const bool canGoPrevious = m_queue.currentIndex() > 0
-        || (m_queue.repeatMode() == PlaybackQueue::RepeatMode::All
-            && !m_queue.tracks().isEmpty());
+    const bool canGoPrevious = m_queue.hasPrevious();
     const bool canPause = hasFile
         && m_player->state() != AudioPlayer::PlaybackState::Stopped;
     m_mpris->setCapabilities(canGoNext, canGoPrevious, hasFile, canPause,
-                             hasFile && hasDuration);
+                             canPause && hasDuration);
 }
 
 void MainWindow::playTrack(const Track &track)
@@ -1761,6 +1782,28 @@ void MainWindow::updateActiveTrackUi(const Track &track)
     statusBar()->clearMessage();
     applyPlayingTrackId(track.id);
     m_mpris->setTrack(&track, label, QString());
-    m_coverCache->resolveArtUrlAsync(track.dirPath, track.path);
+    m_coverCache->resolveArtUrlAsync(track.dirPath, track.path, siblingAlbumTrackPaths(track));
     updateMprisCapabilities();
+}
+
+QStringList MainWindow::siblingAlbumTrackPaths(const Track &track) const
+{
+    QStringList paths;
+    if (track.path.isEmpty())
+        return paths;
+
+    const QString key = albumKeyForTrack(track);
+    const auto collect = [&](const QVector<Track> &tracks) {
+        for (const Track &candidate : tracks) {
+            if (candidate.path.isEmpty() || candidate.path == track.path
+                || paths.contains(candidate.path)) {
+                continue;
+            }
+            if (albumKeyForTrack(candidate) == key)
+                paths.append(candidate.path);
+        }
+    };
+    collect(m_allTracks);
+    collect(m_queue.tracks());
+    return paths;
 }

@@ -101,12 +101,8 @@ ScanResult runScan(LibraryScanner &scanner, const QString &dbPath, const QString
     }
 
     result.summary = qvariant_cast<ScanSummary>(finishedSpy.first().at(0));
-
-    timer.restart();
-    while (scanner.isRunning() && timer.elapsed() < 5000)
-        QTest::qWait(5);
     if (scanner.isRunning()) {
-        result.error = QStringLiteral("Scanner thread did not clean up");
+        result.error = QStringLiteral("Scanner still running when scan finished");
         return result;
     }
 

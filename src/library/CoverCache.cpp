@@ -155,6 +155,7 @@ struct ResolvedCover
     QString filePath;
     QImage embeddedImage;
     bool isEmbedded = false;
+    QString sourceTrackPath;
 };
 
 template <typename FileCheck>
@@ -169,28 +170,28 @@ ResolvedCover findCoverByPriority(const QString &dirPath,
         if (base.contains(QStringLiteral("front")) || base.contains(QStringLiteral("cover"))) {
             const QString path = info.absoluteFilePath();
             if (fileOk(path))
-                return {path, {}, false};
+                return {path, {}, false, {}};
         }
     }
 
     for (const QString &trackPath : trackPaths) {
         const QImage embedded = loadEmbeddedImage(trackPath);
         if (!embedded.isNull())
-            return {{}, embedded, true};
+            return {{}, embedded, true, trackPath};
     }
 
     for (const QFileInfo &info : images) {
         if (info.completeBaseName().compare(QStringLiteral("folder"), Qt::CaseInsensitive) == 0) {
             const QString path = info.absoluteFilePath();
             if (fileOk(path))
-                return {path, {}, false};
+                return {path, {}, false, {}};
         }
     }
 
     for (const QFileInfo &info : images) {
         const QString path = info.absoluteFilePath();
         if (fileOk(path))
-            return {path, {}, false};
+            return {path, {}, false, {}};
     }
 
     return {};
@@ -213,11 +214,19 @@ QImage loadCoverImage(const QString &dirPath, const QStringList &trackPaths)
     return QImage();
 }
 
-QString resolveArtUrlInWorker(const QString &dirPath, const QString &trackPath)
+QString resolveArtUrlInWorker(const QString &dirPath, const QString &trackPath,
+                              const QStringList &fallbackTrackPaths)
 {
+    QStringList trackPaths;
+    trackPaths.append(trackPath);
+    for (const QString &path : fallbackTrackPaths) {
+        if (!path.isEmpty() && !trackPaths.contains(path))
+            trackPaths.append(path);
+    }
+
     const ResolvedCover found = findCoverByPriority(
         dirPath,
-        {trackPath},
+        trackPaths,
         [](const QString &path) { return canReadImageFile(path); });
 
     if (!found.isEmbedded)
@@ -231,8 +240,10 @@ QString resolveArtUrlInWorker(const QString &dirPath, const QString &trackPath)
     if (!QDir().mkpath(cacheDir))
         return QString();
 
-    const QFileInfo trackInfo(trackPath);
-    const QByteArray hashInput = trackPath.toUtf8()
+    const QString sourceTrackPath =
+        found.sourceTrackPath.isEmpty() ? trackPath : found.sourceTrackPath;
+    const QFileInfo trackInfo(sourceTrackPath);
+    const QByteArray hashInput = sourceTrackPath.toUtf8()
         + QByteArrayLiteral("\n")
         + QByteArray::number(trackInfo.size())
         + QByteArrayLiteral("\n")
@@ -283,17 +294,18 @@ QString CoverCache::makeKey(const QString &dirPath, const QString &sampleTrackPa
     return dirPath + QLatin1Char('\n') + sampleTrackPath;
 }
 
-void CoverCache::resolveArtUrlAsync(const QString &dirPath, const QString &trackPath)
+void CoverCache::resolveArtUrlAsync(const QString &dirPath, const QString &trackPath,
+                                    const QStringList &fallbackTrackPaths)
 {
     const quint64 seq = m_artSeq.fetch_add(1) + 1;
     if (trackPath.isEmpty())
         return;
 
-    m_pool.start([this, dirPath, trackPath, seq]() {
+    m_pool.start([this, dirPath, trackPath, fallbackTrackPaths, seq]() {
         if (m_shuttingDown.load() || seq != m_artSeq.load())
             return;
 
-        const QString artUrl = resolveArtUrlInWorker(dirPath, trackPath);
+        const QString artUrl = resolveArtUrlInWorker(dirPath, trackPath, fallbackTrackPaths);
 
         if (m_shuttingDown.load() || seq != m_artSeq.load())
             return;

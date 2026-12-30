@@ -25,7 +25,8 @@ public:
 
     QPixmap lookupOrRequest(const QString &dirPath, const QString &sampleTrackPath,
                             const QStringList &fallbackTrackPaths = QStringList());
-    void resolveArtUrlAsync(const QString &dirPath, const QString &trackPath);
+    void resolveArtUrlAsync(const QString &dirPath, const QString &trackPath,
+                            const QStringList &fallbackTrackPaths = QStringList());
     void clear();
 
     static QString makeKey(const QString &dirPath, const QString &sampleTrackPath);

@@ -30,6 +30,7 @@ public:
 
     bool jumpToIndex(int trackIndex);
     bool pruneMissingTracks(const QSet<qint64> &validTrackIds);
+    bool hasPrevious() const;
     std::optional<Track> peekNext(bool manualSkip = false) const;
     std::optional<Track> advanceNext(bool manualSkip = false);
     std::optional<Track> stepPrevious();

@@ -199,6 +199,12 @@ std::optional<int> PlaybackQueue::previousIndex() const
     return 0;
 }
 
+bool PlaybackQueue::hasPrevious() const
+{
+    const std::optional<int> index = previousIndex();
+    return index && *index != m_currentIndex;
+}
+
 std::optional<Track> PlaybackQueue::peekNext(bool manualSkip) const
 {
     const std::optional<int> index = nextIndex(manualSkip);
