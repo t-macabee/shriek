@@ -24,10 +24,8 @@ public:
     std::optional<Track> currentTrack() const;
 
     bool isShuffle() const { return m_shuffle; }
-    bool isRepeat() const { return m_repeatMode != RepeatMode::Off; }
     RepeatMode repeatMode() const { return m_repeatMode; }
     void setShuffle(bool enabled);
-    void setRepeat(bool enabled);
     void setRepeatMode(RepeatMode mode);
 
     bool jumpToIndex(int trackIndex);

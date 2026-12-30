@@ -12,7 +12,6 @@ class Settings final
 {
 public:
     QStringList libraryFolders() const;
-    void setLibraryFolders(const QStringList &folders);
     bool addLibraryFolder(const QString &folder);
     bool removeLibraryFolder(const QString &folder);
 
@@ -25,8 +24,6 @@ public:
     bool isShuffle() const;
     void setShuffle(bool enabled);
 
-    bool isRepeat() const;
-    void setRepeat(bool enabled);
     PlaybackQueue::RepeatMode repeatMode() const;
     void setRepeatMode(PlaybackQueue::RepeatMode mode);
 
@@ -50,4 +47,7 @@ public:
 
     QByteArray sidebarSelectionState() const;
     void setSidebarSelectionState(const QByteArray &state);
+
+private:
+    void setLibraryFolders(const QStringList &folders);
 };

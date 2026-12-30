@@ -135,18 +135,6 @@ void Settings::setRepeatMode(PlaybackQueue::RepeatMode mode)
     else if (mode == PlaybackQueue::RepeatMode::All)
         stored = QStringLiteral("Playlist");
     settings.setValue(kRepeatModeKey, stored);
-    settings.setValue(kRepeatKey, mode != PlaybackQueue::RepeatMode::Off);
-}
-
-bool Settings::isRepeat() const
-{
-    return repeatMode() != PlaybackQueue::RepeatMode::Off;
-}
-
-void Settings::setRepeat(bool enabled)
-{
-    setRepeatMode(enabled ? PlaybackQueue::RepeatMode::All
-                          : PlaybackQueue::RepeatMode::Off);
 }
 
 bool Settings::isEqualizerEnabled() const

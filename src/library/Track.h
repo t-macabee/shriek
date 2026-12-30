@@ -94,11 +94,6 @@ inline QString effectiveAlbum(const Track &track)
     return track.album.isEmpty() ? QStringLiteral("Unknown Album") : track.album;
 }
 
-inline QString effectiveGenre(const Track &track)
-{
-    return track.genre.isEmpty() ? QStringLiteral("Unknown Genre") : track.genre;
-}
-
 inline QStringList trackGenreList(const Track &track)
 {
     const QString raw = track.genre.trimmed();

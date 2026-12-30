@@ -131,7 +131,7 @@ void PlaybackQueueTest::linearNextAndPrevious()
 void PlaybackQueueTest::repeatWrapAround()
 {
     PlaybackQueue queue;
-    queue.setRepeat(true);
+    queue.setRepeatMode(PlaybackQueue::RepeatMode::All);
     queue.setQueue(makeTracks(3), 2);
 
     QCOMPARE(queue.currentTrack()->id, 3);
@@ -159,7 +159,7 @@ void PlaybackQueueTest::repeatWrapAround()
     QVERIFY(queue.advanceNext().has_value());
     QCOMPARE(queue.currentTrack()->id, 1);
 
-    queue.setRepeat(false);
+    queue.setRepeatMode(PlaybackQueue::RepeatMode::Off);
     QVERIFY(queue.jumpToIndex(2));
     QVERIFY(!queue.peekNext().has_value());
     QVERIFY(!queue.advanceNext().has_value());
@@ -171,7 +171,6 @@ void PlaybackQueueTest::repeatOneRepeatsAutomaticallyAndSkipsManually()
     PlaybackQueue queue;
     queue.setQueue(makeTracks(3), 1);
     queue.setRepeatMode(PlaybackQueue::RepeatMode::One);
-    QVERIFY(queue.isRepeat());
     QCOMPARE(queue.repeatMode(), PlaybackQueue::RepeatMode::One);
 
     QVERIFY(queue.peekNext().has_value());
@@ -240,7 +239,7 @@ void PlaybackQueueTest::shuffleVisitsEveryItemOncePerCycle()
     std::sort(sortedCycleIds.begin(), sortedCycleIds.end());
     QCOMPARE(sortedCycleIds, expectedIds);
 
-    queue.setRepeat(true);
+    queue.setRepeatMode(PlaybackQueue::RepeatMode::All);
     QVector<qint64> repeatedCycle;
     for (int i = 0; i < count; ++i) {
         const std::optional<Track> next = queue.advanceNext();

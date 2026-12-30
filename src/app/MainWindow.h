@@ -85,13 +85,11 @@ private:
 
     AudioPlayer *m_player = nullptr;
     TransportBar *m_transportBar = nullptr;
-    QMenu *m_mainMenu = nullptr;
     QLabel *m_statsLabel = nullptr;
     QToolButton *m_searchScopeButton = nullptr;
     QLineEdit *m_searchInput = nullptr;
     QTimer *m_searchTimer = nullptr;
     QShortcut *m_playPauseShortcut = nullptr;
-    QAction *m_jumpAction = nullptr;
     QSplitter *m_splitter = nullptr;
     SidebarTreeView *m_sidebarView = nullptr;
     LibraryTreeModel *m_treeModel = nullptr;

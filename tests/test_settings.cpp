@@ -54,7 +54,7 @@ void SettingsTest::defaults()
     QCOMPARE(settings.volume(), 80);
     QVERIFY(!settings.isMuted());
     QVERIFY(!settings.isShuffle());
-    QVERIFY(!settings.isRepeat());
+    QCOMPARE(settings.repeatMode(), PlaybackQueue::RepeatMode::Off);
     QVERIFY(!settings.isEqualizerEnabled());
     QCOMPARE(settings.equalizerPreampDb(), 0.0);
     for (const double gain : settings.equalizerGainsDb())
@@ -139,26 +139,23 @@ void SettingsTest::equalizerAndPlaybackRoundTrip()
 
     settings.setMuted(true);
     settings.setShuffle(true);
-    settings.setRepeat(true);
+    settings.setRepeatMode(PlaybackQueue::RepeatMode::All);
     settings.setEqualizerEnabled(true);
     settings.setSearchScope(QStringLiteral("Album"));
 
     Settings reloaded;
     QVERIFY(reloaded.isMuted());
     QVERIFY(reloaded.isShuffle());
-    QVERIFY(reloaded.isRepeat());
     QCOMPARE(reloaded.repeatMode(), PlaybackQueue::RepeatMode::All);
     QVERIFY(reloaded.isEqualizerEnabled());
     QCOMPARE(reloaded.searchScope(), QStringLiteral("Album"));
 
     settings.setRepeatMode(PlaybackQueue::RepeatMode::One);
     Settings trackModeReloaded;
-    QVERIFY(trackModeReloaded.isRepeat());
     QCOMPARE(trackModeReloaded.repeatMode(), PlaybackQueue::RepeatMode::One);
 
-    settings.setRepeat(false);
+    settings.setRepeatMode(PlaybackQueue::RepeatMode::Off);
     Settings offModeReloaded;
-    QVERIFY(!offModeReloaded.isRepeat());
     QCOMPARE(offModeReloaded.repeatMode(), PlaybackQueue::RepeatMode::Off);
 }
 

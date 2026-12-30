@@ -43,11 +43,6 @@ void PlaybackQueue::setShuffle(bool enabled)
     }
 }
 
-void PlaybackQueue::setRepeat(bool enabled)
-{
-    setRepeatMode(enabled ? RepeatMode::All : RepeatMode::Off);
-}
-
 void PlaybackQueue::setRepeatMode(RepeatMode mode)
 {
     m_repeatMode = mode;

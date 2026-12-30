@@ -13,7 +13,6 @@
 #include <QDragEnterEvent>
 #include <QDropEvent>
 #include <QEvent>
-#include <QFile>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QFont>
@@ -53,8 +52,7 @@
 #include <array>
 
 #include <sqlite3.h>
-#include <taglib/fileref.h>
-#include <taglib/tag.h>
+#include <taglib/tstring.h>
 #include <taglib/tversionnumber.h>
 
 #include "app/Theme.h"
@@ -133,21 +131,6 @@ QIcon makeSearchIcon(int logicalSize = 14)
     return QIcon(pixmap);
 }
 
-QString formatTrackLabel(const QString &filePath)
-{
-    TagLib::FileRef ref(QFile::encodeName(filePath).constData());
-    if (!ref.isNull() && ref.tag()) {
-        TagLib::Tag *tag = ref.tag();
-        const QString artist = QString::fromStdString(tag->artist().to8Bit(true)).trimmed();
-        const QString title = QString::fromStdString(tag->title().to8Bit(true)).trimmed();
-        if (!artist.isEmpty() && !title.isEmpty())
-            return artist + QStringLiteral(" - ") + title;
-        if (!title.isEmpty())
-            return title;
-    }
-    return QFileInfo(filePath).fileName();
-}
-
 QString formatTrackLabel(const Track &track)
 {
     const QString artist = track.artist.trimmed();
@@ -156,9 +139,7 @@ QString formatTrackLabel(const Track &track)
         return artist + QStringLiteral(" - ") + title;
     if (!title.isEmpty())
         return title;
-    if (track.id > 0)
-        return track.fileName.isEmpty() ? QFileInfo(track.path).fileName() : track.fileName;
-    return formatTrackLabel(track.path);
+    return track.fileName.isEmpty() ? QFileInfo(track.path).fileName() : track.fileName;
 }
 
 QString formatStats(const LibraryStats &stats)
@@ -276,40 +257,40 @@ MainWindow::MainWindow(QWidget *parent)
     if (!geometry.isEmpty())
         restoreGeometry(geometry);
 
-    m_mainMenu = new QMenu(this);
+    QMenu *mainMenu = new QMenu(this);
 
-    m_openAction = m_mainMenu->addAction(tr("&Open File..."));
+    m_openAction = mainMenu->addAction(tr("&Open File..."));
     m_openAction->setShortcut(QKeySequence(QKeySequence::Open));
     connect(m_openAction, &QAction::triggered, this, &MainWindow::openFileDialog);
 
-    m_addFolderAction = m_mainMenu->addAction(tr("&Add Folder..."));
+    m_addFolderAction = mainMenu->addAction(tr("&Add Folder..."));
     connect(m_addFolderAction, &QAction::triggered, this, &MainWindow::addLibraryFolder);
 
-    m_manageFoldersAction = m_mainMenu->addAction(tr("&Manage Folders..."));
+    m_manageFoldersAction = mainMenu->addAction(tr("&Manage Folders..."));
     connect(m_manageFoldersAction, &QAction::triggered, this, &MainWindow::manageLibraryFolders);
 
-    m_rescanAction = m_mainMenu->addAction(tr("Rescan Library"));
+    m_rescanAction = mainMenu->addAction(tr("Rescan Library"));
     connect(m_rescanAction, &QAction::triggered, this, &MainWindow::startScan);
 
-    m_mainMenu->addSeparator();
+    mainMenu->addSeparator();
 
-    m_jumpAction = m_mainMenu->addAction(tr("&Jump to Playing Track"));
-    m_jumpAction->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_J));
-    connect(m_jumpAction, &QAction::triggered, this, &MainWindow::jumpToPlayingTrack);
+    QAction *jumpAction = mainMenu->addAction(tr("&Jump to Playing Track"));
+    jumpAction->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_J));
+    connect(jumpAction, &QAction::triggered, this, &MainWindow::jumpToPlayingTrack);
 
-    m_mainMenu->addSeparator();
+    mainMenu->addSeparator();
 
-    QAction *aboutAction = m_mainMenu->addAction(tr("&About Shriek"));
+    QAction *aboutAction = mainMenu->addAction(tr("&About Shriek"));
     connect(aboutAction, &QAction::triggered, this, &MainWindow::showAbout);
 
-    m_mainMenu->addSeparator();
+    mainMenu->addSeparator();
 
-    QAction *quitAction = m_mainMenu->addAction(tr("&Quit"));
+    QAction *quitAction = mainMenu->addAction(tr("&Quit"));
     quitAction->setShortcut(QKeySequence(QKeySequence::Quit));
     connect(quitAction, &QAction::triggered, this, &QWidget::close);
 
     addAction(m_openAction);
-    addAction(m_jumpAction);
+    addAction(jumpAction);
     addAction(quitAction);
 
     m_searchTimer = new QTimer(this);
@@ -336,7 +317,7 @@ MainWindow::MainWindow(QWidget *parent)
     menuButton->setText(QStringLiteral("\u2630"));
     menuButton->setFixedSize(32, 32);
     menuButton->setPopupMode(QToolButton::InstantPopup);
-    menuButton->setMenu(m_mainMenu);
+    menuButton->setMenu(mainMenu);
     menuButton->setToolTip(tr("Menu"));
     menuButton->setAccessibleName(tr("Menu"));
     topLayout->addWidget(menuButton, 0, Qt::AlignVCenter);
@@ -788,7 +769,11 @@ MainWindow::MainWindow(QWidget *parent)
                     syncNextQueuedFile();
                     updateMprisCapabilities();
                 } else {
-                    const QString label = formatTrackLabel(filePath);
+                    Track externalTrack;
+                    externalTrack.path = filePath;
+                    externalTrack.fileName = QFileInfo(filePath).fileName();
+                    LibraryScanner::readTrackTags(filePath, externalTrack);
+                    const QString label = formatTrackLabel(externalTrack);
                     setWindowTitle(label + QStringLiteral(" \u2014 Shriek"));
                     statusBar()->clearMessage();
                     m_mpris->setTrack(nullptr, label, QString(), filePath,
@@ -1754,7 +1739,8 @@ void MainWindow::updateMprisCapabilities()
         || (current && current->durationSec > 0);
     const bool canGoNext = m_queue.peekNext(true).has_value();
     const bool canGoPrevious = m_queue.currentIndex() > 0
-        || (m_queue.isRepeat() && !m_queue.tracks().isEmpty());
+        || (m_queue.repeatMode() == PlaybackQueue::RepeatMode::All
+            && !m_queue.tracks().isEmpty());
     const bool canPause = hasFile
         && m_player->state() != AudioPlayer::PlaybackState::Stopped;
     m_mpris->setCapabilities(canGoNext, canGoPrevious, hasFile, canPause,
