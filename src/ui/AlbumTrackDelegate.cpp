@@ -2,7 +2,6 @@
 
 #include <QAbstractItemView>
 #include <QEvent>
-#include <QHash>
 #include <QFontMetrics>
 #include <QMouseEvent>
 #include <QPainter>
@@ -351,21 +350,39 @@ void AlbumTrackDelegate::paint(QPainter *painter, const QStyleOptionViewItem &op
     painter->setPen(pixmap.isNull() ? style.coverBorderMuted : style.coverBorder);
     painter->drawRoundedRect(QRectF(cover).adjusted(0.5, 0.5, -0.5, -0.5), kCoverRadius, kCoverRadius);
 
-    QHash<qint64, int> totalTrackOccurrences;
-    for (const Track &track : album->tracks)
-        ++totalTrackOccurrences[track.id];
-    QHash<qint64, int> trackOccurrences;
+    int playingTotal = 0;
+    int selectedTotal = 0;
+    int hoveredTotal = 0;
+    for (const Track &track : album->tracks) {
+        if (track.id == m_playingTrackId)
+            ++playingTotal;
+        if (track.id == m_selectedTrackId)
+            ++selectedTotal;
+        if (track.id == m_hoveredTrackId)
+            ++hoveredTotal;
+    }
+
+    int playingOccurrence = 0;
+    int selectedOccurrence = 0;
+    int hoveredOccurrence = 0;
     for (int i = 0; i < album->tracks.size(); ++i) {
         const Track &track = album->tracks.at(i);
-        const int occurrence = trackOccurrences[track.id]++;
         const QRect row = trackRowRect(option.rect, i);
-        const int totalOccurrences = totalTrackOccurrences.value(track.id);
-        const bool isPlaying = track.id == m_playingTrackId
-            && (occurrence == m_playingOccurrence || totalOccurrences == 1);
-        const bool isSelected = track.id == m_selectedTrackId
-            && (occurrence == m_selectedTrackOccurrence || totalOccurrences == 1);
-        const bool isHovered = track.id == m_hoveredTrackId
-            && (occurrence == m_hoveredTrackOccurrence || totalOccurrences == 1);
+        bool isPlaying = false;
+        if (track.id == m_playingTrackId) {
+            const int occurrence = playingOccurrence++;
+            isPlaying = occurrence == m_playingOccurrence || playingTotal == 1;
+        }
+        bool isSelected = false;
+        if (track.id == m_selectedTrackId) {
+            const int occurrence = selectedOccurrence++;
+            isSelected = occurrence == m_selectedTrackOccurrence || selectedTotal == 1;
+        }
+        bool isHovered = false;
+        if (track.id == m_hoveredTrackId) {
+            const int occurrence = hoveredOccurrence++;
+            isHovered = occurrence == m_hoveredTrackOccurrence || hoveredTotal == 1;
+        }
 
         if (isPlaying) {
             painter->setPen(Qt::NoPen);

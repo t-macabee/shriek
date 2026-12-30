@@ -24,6 +24,31 @@ QString rootPrefix(const QString &root)
     return root.endsWith(QLatin1Char('/')) ? root : root + QLatin1Char('/');
 }
 
+const QFont &sectionFont()
+{
+    static const QFont font = []() {
+        QFont result;
+        result.setFamilies({QStringLiteral("Inter"), QStringLiteral("Noto Sans"), QStringLiteral("Sans Serif")});
+        result.setPointSizeF(7.75);
+        result.setWeight(QFont::Bold);
+        result.setLetterSpacing(QFont::AbsoluteSpacing, 1.4);
+        return result;
+    }();
+    return font;
+}
+
+const QFont &itemFont()
+{
+    static const QFont font = []() {
+        QFont result;
+        result.setFamilies({QStringLiteral("Inter"), QStringLiteral("Noto Sans"), QStringLiteral("Sans Serif")});
+        result.setPointSizeF(9.25);
+        result.setWeight(QFont::Normal);
+        return result;
+    }();
+    return font;
+}
+
 }
 
 LibraryTreeModel::LibraryTreeModel(QObject *parent)
@@ -82,19 +107,8 @@ QVariant LibraryTreeModel::data(const QModelIndex &index, int role) const
     if (role == Qt::DisplayRole)
         return node->label;
 
-    if (role == Qt::FontRole) {
-        QFont font;
-        font.setFamilies({QStringLiteral("Inter"), QStringLiteral("Noto Sans"), QStringLiteral("Sans Serif")});
-        if (node->parent == m_root.get()) {
-            font.setPointSizeF(7.75);
-            font.setWeight(QFont::Bold);
-            font.setLetterSpacing(QFont::AbsoluteSpacing, 1.4);
-        } else {
-            font.setPointSizeF(9.25);
-            font.setWeight(QFont::Normal);
-        }
-        return font;
-    }
+    if (role == Qt::FontRole)
+        return node->parent == m_root.get() ? sectionFont() : itemFont();
 
     return QVariant();
 }

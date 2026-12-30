@@ -195,7 +195,7 @@ bool LibraryDb::createSchema()
 
         CREATE TABLE IF NOT EXISTS playlists (
             id         INTEGER PRIMARY KEY AUTOINCREMENT,
-            name       TEXT NOT NULL UNIQUE,
+            name       TEXT NOT NULL COLLATE NOCASE UNIQUE,
             sort_order INTEGER NOT NULL DEFAULT 0,
             created_at INTEGER NOT NULL
         );
@@ -478,6 +478,27 @@ std::optional<qint64> LibraryDb::createPlaylist(const QString &name)
         return std::nullopt;
     }
 
+    const QByteArray nameUtf8 = trimmed.toUtf8();
+    {
+        Statement existing;
+        if (sqlite3_prepare_v2(m_db,
+                               "SELECT 1 FROM playlists WHERE LOWER(name) = LOWER(?1);",
+                               -1, &existing.stmt, nullptr) != SQLITE_OK) {
+            captureError();
+            return std::nullopt;
+        }
+        sqlite3_bind_text(existing.stmt, 1, nameUtf8.constData(), nameUtf8.size(), SQLITE_TRANSIENT);
+        const int stepResult = sqlite3_step(existing.stmt);
+        if (stepResult == SQLITE_ROW) {
+            m_lastError = QStringLiteral("A playlist with that name already exists.");
+            return std::nullopt;
+        }
+        if (stepResult != SQLITE_DONE) {
+            captureError();
+            return std::nullopt;
+        }
+    }
+
     int nextOrder = 0;
     {
         Statement orderSt;
@@ -497,7 +518,6 @@ std::optional<qint64> LibraryDb::createPlaylist(const QString &name)
         return std::nullopt;
     }
 
-    const QByteArray nameUtf8 = trimmed.toUtf8();
     sqlite3_bind_text(st.stmt, 1, nameUtf8.constData(), nameUtf8.size(), SQLITE_TRANSIENT);
     sqlite3_bind_int(st.stmt, 2, nextOrder);
     sqlite3_bind_int64(st.stmt, 3, QDateTime::currentSecsSinceEpoch());
@@ -525,6 +545,28 @@ bool LibraryDb::renamePlaylist(qint64 playlistId, const QString &newName)
         return false;
     }
 
+    const QByteArray nameUtf8 = trimmed.toUtf8();
+    {
+        Statement existing;
+        if (sqlite3_prepare_v2(m_db,
+                               "SELECT 1 FROM playlists WHERE LOWER(name) = LOWER(?1) AND id != ?2;",
+                               -1, &existing.stmt, nullptr) != SQLITE_OK) {
+            captureError();
+            return false;
+        }
+        sqlite3_bind_text(existing.stmt, 1, nameUtf8.constData(), nameUtf8.size(), SQLITE_TRANSIENT);
+        sqlite3_bind_int64(existing.stmt, 2, playlistId);
+        const int stepResult = sqlite3_step(existing.stmt);
+        if (stepResult == SQLITE_ROW) {
+            m_lastError = QStringLiteral("A playlist with that name already exists.");
+            return false;
+        }
+        if (stepResult != SQLITE_DONE) {
+            captureError();
+            return false;
+        }
+    }
+
     Statement st;
     if (sqlite3_prepare_v2(m_db,
                            "UPDATE playlists SET name = ?1 WHERE id = ?2;",
@@ -533,7 +575,6 @@ bool LibraryDb::renamePlaylist(qint64 playlistId, const QString &newName)
         return false;
     }
 
-    const QByteArray nameUtf8 = trimmed.toUtf8();
     sqlite3_bind_text(st.stmt, 1, nameUtf8.constData(), nameUtf8.size(), SQLITE_TRANSIENT);
     sqlite3_bind_int64(st.stmt, 2, playlistId);
 

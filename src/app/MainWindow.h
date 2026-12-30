@@ -67,6 +67,7 @@ private:
     QVector<LibraryTreeModel::FilterSelection> expandedSidebarSelections() const;
     void restoreSidebarExpansion(const QVector<LibraryTreeModel::FilterSelection> &selections);
     void selectSidebarIndex(const QModelIndex &index);
+    void repopulateSidebar();
     void applyPlayingTrackId(qint64 trackId);
     void updateMprisCapabilities();
     void setOpenEnabled(bool enabled);

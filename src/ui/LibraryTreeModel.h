@@ -15,17 +15,17 @@ class LibraryTreeModel final : public QAbstractItemModel
     Q_OBJECT
 
 public:
-    enum class NodeKind {
-        NowPlaying,
-        ArtistsRoot,
-        Artist,
-        ArtistAlbum,
-        GenresRoot,
-        Genre,
-        FoldersRoot,
-        Folder,
-        PlaylistsRoot,
-        Playlist
+    enum class NodeKind : qint32 {
+        NowPlaying = 0,
+        ArtistsRoot = 1,
+        Artist = 2,
+        ArtistAlbum = 3,
+        GenresRoot = 4,
+        Genre = 5,
+        FoldersRoot = 6,
+        Folder = 7,
+        PlaylistsRoot = 8,
+        Playlist = 9
     };
 
     struct FilterSelection

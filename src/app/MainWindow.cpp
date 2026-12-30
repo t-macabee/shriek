@@ -267,7 +267,7 @@ MainWindow::MainWindow(QWidget *parent)
 
     QMenu *mainMenu = new QMenu(this);
 
-    m_openAction = mainMenu->addAction(tr("&Open File..."));
+    m_openAction = mainMenu->addAction(tr("&Open Files..."));
     m_openAction->setShortcut(QKeySequence(QKeySequence::Open));
     connect(m_openAction, &QAction::triggered, this, &MainWindow::openFileDialog);
 
@@ -1052,11 +1052,8 @@ void MainWindow::selectSidebarIndex(const QModelIndex &index)
     m_sidebarView->setCurrentIndex(index);
 }
 
-void MainWindow::reloadLibraryView()
+void MainWindow::repopulateSidebar()
 {
-    m_allTracks = m_db.fetchAllTracks();
-    m_playlists = m_db.fetchPlaylists();
-    const std::optional<Track> previousCurrentTrack = m_queue.currentTrack();
     const QVector<LibraryTreeModel::FilterSelection> expandedSelections =
         expandedSidebarSelections();
     {
@@ -1064,6 +1061,14 @@ void MainWindow::reloadLibraryView()
         m_treeModel->populate(m_allTracks, m_settings.libraryFolders(), m_playlists);
     }
     restoreSidebarExpansion(expandedSelections);
+}
+
+void MainWindow::reloadLibraryView()
+{
+    m_allTracks = m_db.fetchAllTracks();
+    m_playlists = m_db.fetchPlaylists();
+    const std::optional<Track> previousCurrentTrack = m_queue.currentTrack();
+    repopulateSidebar();
 
     QSet<qint64> validIds;
     validIds.reserve(m_allTracks.size());
@@ -1205,15 +1210,8 @@ void MainWindow::applyCurrentView()
 
 void MainWindow::reloadPlaylists(std::optional<qint64> selectPlaylistId)
 {
-    const QVector<LibraryTreeModel::FilterSelection> expandedSelections =
-        expandedSidebarSelections();
-
     m_playlists = m_db.fetchPlaylists();
-    {
-        const QSignalBlocker blocker(m_sidebarView->selectionModel());
-        m_treeModel->populate(m_allTracks, m_settings.libraryFolders(), m_playlists);
-    }
-    restoreSidebarExpansion(expandedSelections);
+    repopulateSidebar();
 
     const QModelIndex playlistsRoot = m_treeModel->playlistsRootIndex();
     if (playlistsRoot.isValid())
@@ -1718,15 +1716,15 @@ void MainWindow::showAbout()
 
 void MainWindow::openFileDialog()
 {
-    const QString filePath = QFileDialog::getOpenFileName(
+    const QStringList filePaths = QFileDialog::getOpenFileNames(
         this,
-        tr("Open Audio File"),
+        tr("Open Audio Files"),
         QString(),
         AudioFileFilter::openFileDialogFilter());
-    if (filePath.isEmpty())
+    if (filePaths.isEmpty())
         return;
 
-    openExternalFiles({filePath});
+    openExternalFiles(filePaths);
 }
 
 void MainWindow::applyPlayingTrackId(qint64 trackId)

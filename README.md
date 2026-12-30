@@ -111,7 +111,7 @@ rm -rf ~/.local/share/shriek ~/.config/shriek ~/.cache/shriek
 - `Space` — Play/Pause (when no button or input widget has focus)
 - `Ctrl+F` — focus and select the search field
 - `Ctrl+J` — Jump to the playing track
-- `Ctrl+O` — Open File
+- `Ctrl+O` — Open Files
 - `Ctrl+Q` — Quit
 - `Delete` — remove the selected track in a playlist
 

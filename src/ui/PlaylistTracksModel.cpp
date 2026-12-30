@@ -9,6 +9,23 @@ namespace {
 
 const QString kMimeType = QStringLiteral("application/x-shriek-playlist-row");
 
+const QFont &trackFont(bool playing)
+{
+    static const QFont normalFont = []() {
+        QFont font;
+        font.setFamilies({QStringLiteral("Inter"), QStringLiteral("Noto Sans"), QStringLiteral("Sans Serif")});
+        font.setPointSizeF(9.5);
+        font.setWeight(QFont::Normal);
+        return font;
+    }();
+    static const QFont playingFont = []() {
+        QFont font = normalFont;
+        font.setWeight(QFont::DemiBold);
+        return font;
+    }();
+    return playing ? playingFont : normalFont;
+}
+
 }
 
 PlaylistTracksModel::PlaylistTracksModel(QObject *parent)
@@ -38,13 +55,8 @@ QVariant PlaylistTracksModel::data(const QModelIndex &index, int role) const
             .arg(index.row() + 1, 2, 10, QLatin1Char('0'))
             .arg(label, formatDuration(track.durationSec));
     }
-    case Qt::FontRole: {
-        QFont font;
-        font.setFamilies({QStringLiteral("Inter"), QStringLiteral("Noto Sans"), QStringLiteral("Sans Serif")});
-        font.setPointSizeF(9.5);
-        font.setWeight(isPlayingRow(index.row()) ? QFont::DemiBold : QFont::Normal);
-        return font;
-    }
+    case Qt::FontRole:
+        return trackFont(isPlayingRow(index.row()));
     case Qt::ForegroundRole:
         return QColor(isPlayingRow(index.row()) ? QStringLiteral("#e06c4e")
                                                 : QStringLiteral("#dce0e8"));
@@ -166,9 +178,9 @@ void PlaylistTracksModel::removeRowAt(int row)
 {
     if (row < 0 || row >= m_tracks.size())
         return;
-    beginResetModel();
+    beginRemoveRows(QModelIndex(), row, row);
     m_tracks.removeAt(row);
-    endResetModel();
+    endRemoveRows();
 }
 
 QVector<qint64> PlaylistTracksModel::trackIds() const

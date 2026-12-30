@@ -122,17 +122,17 @@ int main(int argc, char *argv[])
         QTimer *timeout = nullptr;
     };
     constexpr int kIpcIdleTimeoutMs = 5000;
-    QHash<QLocalSocket *, IpcConnectionState *> ipcConnections;
+    QHash<QLocalSocket *, IpcConnectionState> ipcConnections;
 
     const auto cleanupIpcConnection = [&ipcConnections](QLocalSocket *socket) {
-        IpcConnectionState *state = ipcConnections.take(socket);
-        if (!state)
+        auto it = ipcConnections.find(socket);
+        if (it == ipcConnections.end())
             return;
-        if (state->timeout) {
-            state->timeout->stop();
-            state->timeout->deleteLater();
+        if (it->timeout) {
+            it->timeout->stop();
+            it->timeout->deleteLater();
         }
-        delete state;
+        ipcConnections.erase(it);
     };
 
     const auto rejectIpcConnection = [&cleanupIpcConnection](QLocalSocket *connection) {
@@ -142,45 +142,46 @@ int main(int argc, char *argv[])
     };
 
     const auto handleIpcData = [&](QLocalSocket *connection) {
-        IpcConnectionState *state = ipcConnections.value(connection);
-        if (!state)
+        auto stateIt = ipcConnections.find(connection);
+        if (stateIt == ipcConnections.end())
             return;
+        IpcConnectionState &state = stateIt.value();
 
         constexpr qsizetype kLengthFieldSize = sizeof(quint32);
-        if (!state->haveSize) {
-            const qsizetype needed = kLengthFieldSize - state->buffer.size();
+        if (!state.haveSize) {
+            const qsizetype needed = kLengthFieldSize - state.buffer.size();
             if (needed > 0) {
                 const QByteArray chunk = connection->read(needed);
                 if (chunk.isEmpty())
                     return;
-                state->buffer += chunk;
+                state.buffer += chunk;
             }
-            if (state->buffer.size() < kLengthFieldSize)
+            if (state.buffer.size() < kLengthFieldSize)
                 return;
 
-            QDataStream sizeStream(state->buffer.left(static_cast<int>(kLengthFieldSize)));
+            QDataStream sizeStream(state.buffer.left(static_cast<int>(kLengthFieldSize)));
             sizeStream.setVersion(QDataStream::Qt_6_0);
-            sizeStream >> state->payloadSize;
+            sizeStream >> state.payloadSize;
             if (sizeStream.status() != QDataStream::Ok
-                || state->payloadSize > kMaxIpcPayloadSize) {
+                || state.payloadSize > kMaxIpcPayloadSize) {
                 rejectIpcConnection(connection);
                 return;
             }
-            state->haveSize = true;
+            state.haveSize = true;
         }
 
-        const qsizetype totalSize = kLengthFieldSize + static_cast<qsizetype>(state->payloadSize);
-        const qsizetype remaining = totalSize - state->buffer.size();
+        const qsizetype totalSize = kLengthFieldSize + static_cast<qsizetype>(state.payloadSize);
+        const qsizetype remaining = totalSize - state.buffer.size();
         if (remaining > 0) {
             const QByteArray chunk = connection->read(remaining);
             if (!chunk.isEmpty())
-                state->buffer += chunk;
+                state.buffer += chunk;
         }
-        if (state->buffer.size() < totalSize)
+        if (state.buffer.size() < totalSize)
             return;
 
-        QDataStream payloadStream(state->buffer.mid(static_cast<int>(kLengthFieldSize),
-                                                    static_cast<int>(state->payloadSize)));
+        QDataStream payloadStream(state.buffer.mid(static_cast<int>(kLengthFieldSize),
+                                                   static_cast<int>(state.payloadSize)));
         payloadStream.setVersion(QDataStream::Qt_6_0);
         QStringList paths;
         payloadStream >> paths;
@@ -202,11 +203,10 @@ int main(int argc, char *argv[])
             if (!connection)
                 continue;
 
-            auto *state = new IpcConnectionState;
-            state->timeout = new QTimer(connection);
-            state->timeout->setSingleShot(true);
-            state->timeout->setInterval(kIpcIdleTimeoutMs);
-            ipcConnections.insert(connection, state);
+            IpcConnectionState &state = ipcConnections[connection];
+            state.timeout = new QTimer(connection);
+            state.timeout->setSingleShot(true);
+            state.timeout->setInterval(kIpcIdleTimeoutMs);
 
             QObject::connect(connection, &QLocalSocket::readyRead, connection,
                              [connection, &handleIpcData]() { handleIpcData(connection); });
@@ -215,13 +215,13 @@ int main(int argc, char *argv[])
                                  cleanupIpcConnection(connection);
                                  connection->deleteLater();
                              });
-            QObject::connect(state->timeout, &QTimer::timeout, connection,
+            QObject::connect(state.timeout, &QTimer::timeout, connection,
                              [connection, &cleanupIpcConnection]() {
                                  cleanupIpcConnection(connection);
                                  connection->disconnectFromServer();
                                  connection->deleteLater();
                              });
-            state->timeout->start();
+            state.timeout->start();
 
             if (connection->bytesAvailable() > 0)
                 handleIpcData(connection);

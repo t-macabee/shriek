@@ -121,6 +121,7 @@ private slots:
     void upsertIdempotency();
     void missingFilePruning();
     void playlistCreateRenameDeleteAndReorder();
+    void playlistNamesCaseInsensitive();
     void deleteTracksUnderOverlappingFolders();
     void scannerSkipsHiddenEntries();
     void scannerHandlesDirectorySymlinks();
@@ -330,6 +331,63 @@ void LibraryDbTest::playlistCreateRenameDeleteAndReorder()
     QVERIFY(db.deletePlaylist(*firstId));
     QVERIFY(db.fetchPlaylists().isEmpty());
     QVERIFY(db.fetchPlaylistTracks(*firstId).isEmpty());
+}
+
+void LibraryDbTest::playlistNamesCaseInsensitive()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+
+    {
+        LibraryDb db;
+        QVERIFY2(db.open(dir.filePath(QStringLiteral("new/library.db"))), qPrintable(db.lastError()));
+
+        const std::optional<qint64> rockId = db.createPlaylist(QStringLiteral("Rock"));
+        QVERIFY(rockId.has_value());
+        QVERIFY(!db.createPlaylist(QStringLiteral("rock")).has_value());
+        QCOMPARE(db.fetchPlaylists().size(), 1);
+
+        const std::optional<qint64> jazzId = db.createPlaylist(QStringLiteral("Jazz"));
+        QVERIFY(jazzId.has_value());
+        QVERIFY(!db.renamePlaylist(*jazzId, QStringLiteral("ROCK")));
+        QCOMPARE(db.fetchPlaylists().size(), 2);
+        for (const Playlist &playlist : db.fetchPlaylists()) {
+            if (playlist.id == *jazzId)
+                QCOMPARE(playlist.name, QStringLiteral("Jazz"));
+        }
+
+        QVERIFY(db.renamePlaylist(*rockId, QStringLiteral("ROCK")));
+    }
+
+    {
+        const QString legacyDbPath = dir.filePath(QStringLiteral("legacy/library.db"));
+        QVERIFY(QDir().mkpath(QFileInfo(legacyDbPath).absolutePath()));
+        sqlite3 *raw = nullptr;
+        const QByteArray pathUtf8 = QFileInfo(legacyDbPath).absoluteFilePath().toUtf8();
+        QCOMPARE(sqlite3_open(pathUtf8.constData(), &raw), SQLITE_OK);
+        QVERIFY(raw != nullptr);
+        const char *legacySchema =
+            "CREATE TABLE playlists ("
+            "id INTEGER PRIMARY KEY AUTOINCREMENT, "
+            "name TEXT NOT NULL UNIQUE, "
+            "sort_order INTEGER NOT NULL DEFAULT 0, "
+            "created_at INTEGER NOT NULL);"
+            "INSERT INTO playlists (name, sort_order, created_at) VALUES ('Rock', 0, 1700000000);";
+        QCOMPARE(sqlite3_exec(raw, legacySchema, nullptr, nullptr, nullptr), SQLITE_OK);
+        sqlite3_close(raw);
+
+        LibraryDb db;
+        QVERIFY2(db.open(legacyDbPath), qPrintable(db.lastError()));
+        QVERIFY(!db.createPlaylist(QStringLiteral("rock")).has_value());
+        const std::optional<qint64> jazzId = db.createPlaylist(QStringLiteral("Jazz"));
+        QVERIFY(jazzId.has_value());
+        QVERIFY(!db.renamePlaylist(*jazzId, QStringLiteral("ROCK")));
+        QCOMPARE(db.fetchPlaylists().size(), 2);
+        for (const Playlist &playlist : db.fetchPlaylists()) {
+            if (playlist.id == *jazzId)
+                QCOMPARE(playlist.name, QStringLiteral("Jazz"));
+        }
+    }
 }
 
 void LibraryDbTest::deleteTracksUnderOverlappingFolders()
