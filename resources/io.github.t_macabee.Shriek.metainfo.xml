@@ -43,6 +43,11 @@
   </screenshots>
 
   <releases>
+    <release version="0.3.0" date="2026-12-30">
+      <description>
+        <p>3-state repeat mode, bottom-bar Now Playing readout, centered top search and transport bar layout, sidebar polish, empty-view hints, and IPC, MPRIS2, and scanner fixes.</p>
+      </description>
+    </release>
     <release version="0.2.0" date="2026-12-29">
       <description>
         <p>Audio, queue, IPC, MPRIS2, scanner, and cover art fixes, keyboard shortcuts, expanded tests and GCC/Clang CI, and removal of 5-star ratings.</p>

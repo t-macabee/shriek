@@ -2,7 +2,7 @@
 
 All notable changes to Shriek are documented in this file.
 
-## [Unreleased]
+## [0.3.0] - 2026-12-30
 
 ### Added
 - **3-state repeat mode:** Replaced the 2-state repeat toggle with an `Off` / `All` / `One` button (with a `1` badge for single-track repeat) synced with MPRIS2 and persisted in settings.
